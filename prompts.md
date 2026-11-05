@@ -52,3 +52,13 @@ Con agua: 6,06; 6,04; 6,03; 6,04; 6,05; 6,03.
 Con glicerol: 6,59; 6,58; 6,63; 6,62; 6,58.
 
 *(Result: the AI agent stored the weighings in fluids.json and changed the density to ρ = (mean full − mean empty syringe) / 2 mL: oil 982 ± 50, water 1053 ± 53, glycerol 1332 ± 67 kg/m³. It also removed arrow-key codes typed by mistake in the terminal from the fluid name.)*
+
+### 2026-11-05 — Prompt 8
+You need to plot velocity vs time apart from terminal velocity.
+
+*(Result: the velocity plot already existed but was saved in a separate window and file. The AI agent merged position and velocity into one figure with two panels sharing the time axis (position_velocity_vs_time.png), so v(t) is always shown under the terminal-velocity fit.)*
+
+### 2026-11-05 — Prompt 9
+And the final plot, can you make it look like an actual curve (so include a line), and for the terminal velocity include a dashed line?
+
+*(Result: the AI agent joined the v(t) points with a line and drew the terminal velocity as a red dashed line.)*

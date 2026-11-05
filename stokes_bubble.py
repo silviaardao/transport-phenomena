@@ -8,7 +8,8 @@ Set VIDEO_PATH below to use the same video each time. If no path is given, you a
 Steps: calibrate (click two ends of a known length) -> click the bubble once and press "t"
 to track it automatically (or click it frame by frame) -> click the bubble edges to measure
 its radius -> choose the fluid -> pick the constant-speed part of the motion.
-Results (with error bars) are saved in results/<video>_bubble<N>/.
+Results (with error bars) are saved in results/<video>_bubble<N>/, including one figure
+with the position and the velocity v(t) of the bubble against time.
 The liquid densities are calculated from the mass and volume measurements in fluids.json.
 """
 import csv
@@ -455,35 +456,32 @@ def analyse(m, out_dir, show=True):
         for row in zip(frames.astype(int), t, x_px, y_px, h, h_err, v, v_err, in_fit.astype(int)):
             w.writerow([f"{val:.6g}" if isinstance(val, float) else val for val in row])
 
-    # Plots
+    # Plots: position (top) and velocity (bottom) against the same time axis
     name = out_dir.name
-    fig, ax = plt.subplots(figsize=(7, 4.5))
+    fig, (ax, ax_v) = plt.subplots(2, 1, figsize=(7, 8), sharex=True)
     ax.errorbar(t, h, yerr=h_err, fmt="o", ms=3, capsize=2, elinewidth=0.8, label="measured")
     ax.plot(t[in_fit], vt * t[in_fit] + b, "r-", lw=2,
             label=f"linear fit: $v_t$ = {vt:.3f} ± {vt_err:.3f} cm/s")
     ax.axvspan(t1, t2, color="r", alpha=0.08)
-    ax.set_xlabel("Time (s)")
     ax.set_ylabel("Height above first point (cm)")
-    ax.set_title(f"Bubble position vs time — {m['fluid']}, {name}", fontsize=9)
+    ax.set_title(f"Bubble position and velocity vs time — {m['fluid']}, {name}", fontsize=9)
     ax.grid(True)
     ax.legend()
-    fig.tight_layout()
-    fig.savefig(out_dir / "position_vs_time.png", dpi=200)
 
-    fig, ax = plt.subplots(figsize=(7, 4.5))
-    ax.errorbar(t, v, yerr=v_err, fmt="o", ms=3, capsize=2, elinewidth=0.8,
-                label="point velocity (central differences)")
-    ax.axhline(vt, color="r", lw=2, label=f"terminal velocity = {vt:.3f} ± {vt_err:.3f} cm/s")
-    ax.axhspan(vt - vt_err, vt + vt_err, color="r", alpha=0.15)
-    ax.axvspan(t1, t2, color="r", alpha=0.08)
-    ax.set_xlabel("Time (s)")
-    ax.set_ylabel("Velocity (cm/s)")
-    ax.set_ylim(min(0, np.percentile(v - v_err, 2)) * 1.2, np.percentile(v + v_err, 98) * 1.2)
-    ax.set_title(f"Bubble velocity vs time — {m['fluid']}, {name}", fontsize=9)
-    ax.grid(True)
-    ax.legend()
+    ax_v.errorbar(t, v, yerr=v_err, fmt="o-", ms=3, lw=1.5, capsize=2, elinewidth=0.8,
+                  label="velocity v(t) (central differences)")
+    ax_v.axhline(vt, color="r", ls="--", lw=2,
+                 label=f"terminal velocity = {vt:.3f} ± {vt_err:.3f} cm/s")
+    ax_v.axhspan(vt - vt_err, vt + vt_err, color="r", alpha=0.15)
+    ax_v.axhline(0, color="k", lw=0.8)
+    ax_v.axvspan(t1, t2, color="r", alpha=0.08)
+    ax_v.set_xlabel("Time (s)")
+    ax_v.set_ylabel("Velocity (cm/s)")
+    ax_v.set_ylim(min(0, np.percentile(v - v_err, 2)) * 1.2, np.percentile(v + v_err, 98) * 1.2)
+    ax_v.grid(True)
+    ax_v.legend()
     fig.tight_layout()
-    fig.savefig(out_dir / "velocity_vs_time.png", dpi=200)
+    fig.savefig(out_dir / "position_velocity_vs_time.png", dpi=200)
 
     results = {"fluid": m["fluid"], "rho_liquid_kg_m3": rho, "rho_liquid_std_kg_m3": rho_std,
                "s_cm_per_px": s, "s_err_cm_per_px": s_err, "fps": m["fps"],
