@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 # ---------------- Settings you may change ----------------
-FRAME_STEP = 150      # at 150 fps, click the bubble about once per 5 seconds
+STEP_SECONDS = 0.15   # time between clicked frames; make it smaller for faster bubbles
 FPS_OVERRIDE = None   # e.g. 240 if a slow-motion video reports the wrong frame rate
 N_RADIUS = 3          # number of frames on which the bubble diameter is measured
 RHO_GAS = 1.2         # air density, kg/m^3
@@ -189,9 +189,11 @@ def get_calibration(video_path, frame):
 
 
 def click_bubble(cap, n_frames, fps):
-    """Show every FRAME_STEP-th frame and record the clicked bubble centre.
+    """Show one frame every STEP_SECONDS and record the clicked bubble centre.
     Keys: right = skip, left = back, up/down = jump 10 steps,
     backspace = delete point on this frame, Enter = finish."""
+    step = max(1, round(STEP_SECONDS * fps))
+    print(f"Showing one frame every {step} frames ({step / fps:.3f} s).")
     points = {}   # frame index -> (x, y)
     index = 0
     fig, ax = new_figure()
@@ -214,17 +216,17 @@ def click_bubble(cap, n_frames, fps):
         event = wait_for_input(fig)
         if event[0] == "click":
             points[index] = (event[1], event[2])
-            index += FRAME_STEP
+            index += step
         elif event[0] == "closed" or event[1] in ("enter", "escape"):
             break
         elif event[1] == "right":
-            index += FRAME_STEP
+            index += step
         elif event[1] == "left":
-            index = max(0, index - FRAME_STEP)
+            index = max(0, index - step)
         elif event[1] == "up":
-            index += 10 * FRAME_STEP
+            index += 10 * step
         elif event[1] == "down":
-            index = max(0, index - 10 * FRAME_STEP)
+            index = max(0, index - 10 * step)
         elif event[1] == "backspace":
             points.pop(index, None)
         if index >= n_frames:
@@ -402,7 +404,7 @@ def main():
     if saved.exists() and ask_yes("Reuse the saved clicks for this bubble (no new clicking)?"):
         m = json.loads(saved.read_text())
     else:
-        m = {"video": video_path.name, "fps": fps, "frame_step": FRAME_STEP}
+        m = {"video": video_path.name, "fps": fps, "step_seconds": STEP_SECONDS}
         m["s_cm_per_px"] = get_calibration(video_path, read_frame(cap, 0))
         m["clicks"] = click_bubble(cap, n_frames, fps)
         if len(m["clicks"]) < 3:

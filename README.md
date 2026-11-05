@@ -27,7 +27,7 @@ If you give no path, the program asks for one (you can drag the video into the t
    `calibration.json`. Next time you can reuse it for the same video, or reuse
    another video's calibration if the camera did not move. Answer "n" to recalibrate.
 3. **Bubble positions**: click the bubble centre. The program then moves forward
-   `FRAME_STEP` frames. Keys: → skip, ← back, ↑/↓ jump 10 steps, Backspace deletes
+   `STEP_SECONDS` (0.15 s by default). Keys: → skip, ← back, ↑/↓ jump 10 steps, Backspace deletes
    the point on this frame, Enter finishes.
    To zoom, use the magnifier in the toolbar. **Click the magnifier again to turn zoom
    off before you click the bubble.** The zoom stays the same between frames.
