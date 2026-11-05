@@ -7,3 +7,17 @@ plot. Also create requirements.txt listing numpy, matplotlib and opencv-python. 
 interpreter; do not install packages or change unrelated files.
 
 
+---
+
+## Labs 1 and 2 — prompts to the AI coding agent
+
+### 2026-11-05 — Prompt 1
+*(Attached: Transport_Phenomena_Guide_2_AI_Labs.pdf, LabII_Diffusion_2026.pdf,
+Transport_Phenomena_Guide_1_Setup.pdf, Lab_I_Viscosity_2026.pdf)*
+
+These are the instructions for my labs. You have access to the GitHub repository, right?
+
+### 2026-11-05 — Prompt 2
+We will follow the second option: you write the code, and you log my prompts to you in prompts.md the same way I would for Copilot. You count as an AI coding agent.
+
+*(Result: the AI agent wrote stokes_bubble.py and check_stokes.py for Lab 1.)*
