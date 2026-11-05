@@ -36,3 +36,19 @@ Veo que salta muy rápido de punto a punto y que hace zoom en algo que no deber�
 Explain how to work with the video.
 
 *(Result: the AI agent explained step by step how to load a video and measure a bubble with stokes_bubble.py; no code changed.)*
+
+### 2026-11-05 — Prompt 6
+Vale, haz todo esto. Tenemos glicerol, agua y aceite. Tenemos datos de masa, volumen y errores de medida de cada jeringuilla y báscula con la que medimos las cosas. La báscula es digital y la jeringuilla es analógica. Te podemos pasar los errores de medida luego y los cambiamos. Queremos hacer un programa que te deje analizar los tres fluidos y que dé la gráfica de posición frente a tiempo y también la gráfica de la velocidad lineal de manera automática y con barras de error. Necesitamos bastantes puntos para que al menos sea preciso.
+
+*(Result: the AI agent added automatic tracking (click the bubble once, press "t"; the still background is subtracted and the bubble is found by template matching), STEP_SECONDS = 0.05 s, error bars on the position and velocity plots, error propagation including the calibration, densities from fluids.json, a comparison plot of the three fluids and `--all` to redo every saved bubble. A first version of the tracking got stuck on the cylinder's graduations; subtracting the background fixed it.)*
+
+### 2026-11-05 — Prompt 7
+Lab fluidos - densidades
+
+Jeringuilla vacía: 3,93 g; 3,92 g; 3,95 g; 3,96 g; 3,92 g (0,01 g de error).
+Volumen que hemos cogido: 2 mL. Error: 0,1 mL (cada barrita son 0,2 mL).
+Con aceite: 5,88 g; 5,9; 5,93; 5,9; 5,89.
+Con agua: 6,06; 6,04; 6,03; 6,04; 6,05; 6,03.
+Con glicerol: 6,59; 6,58; 6,63; 6,62; 6,58.
+
+*(Result: the AI agent stored the weighings in fluids.json and changed the density to ρ = (mean full − mean empty syringe) / 2 mL: oil 982 ± 50, water 1053 ± 53, glycerol 1332 ± 67 kg/m³. It also removed arrow-key codes typed by mistake in the terminal from the fluid name.)*

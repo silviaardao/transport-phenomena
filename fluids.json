@@ -1,0 +1,15 @@
+{
+  "_help": [
+    "Density = (mean full syringe - mean empty syringe) / volume_mL.",
+    "scale_error_g: digital scale -> its resolution (last digit).",
+    "syringe_error_mL: analog syringe -> half of its smallest division (0.2 mL / 2).",
+    "After editing, run: python stokes_bubble.py --all"
+  ],
+  "empty_syringe_g": [3.93, 3.92, 3.95, 3.96, 3.92],
+  "volume_mL": 2.0,
+  "scale_error_g": 0.01,
+  "syringe_error_mL": 0.1,
+  "oil":      {"full_syringe_g": [5.88, 5.90, 5.93, 5.90, 5.89]},
+  "water":    {"full_syringe_g": [6.06, 6.04, 6.03, 6.04, 6.05, 6.03]},
+  "glycerol": {"full_syringe_g": [6.59, 6.58, 6.63, 6.62, 6.58]}
+}

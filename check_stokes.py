@@ -3,8 +3,9 @@ Check stokes_bubble.py against known answers, without clicking.
 
 1. Hand calculations from the lab guide (5 cm / 250 px, 4 cm in 2 s, ...).
 2. A synthetic video: a 5 cm ruler of 250 px and a bubble of radius 10 px
-   (0.2 cm) rising at 100 px/s (2 cm/s). The clicks are simulated by finding
-   the dark bubble in each displayed frame.
+   (0.2 cm) rising at 100 px/s (2 cm/s). The bubble is clicked once and then
+   tracked automatically ("t"); the other clicks are simulated by finding the
+   dark bubble in the displayed frame. Density: 2.52 g in 2 mL = 1260 kg/m^3.
 
 Run:  python check_stokes.py
 """
@@ -27,6 +28,11 @@ v, _, _ = sb.fit_terminal_velocity(np.array([0.0, 1.0, 2.0]), np.array([0.0, 2.0
 assert abs(v - 2.0) < 1e-12                                                     # 4 cm in 2 s
 mu = sb.stokes_viscosity(0.002, 0.02, 1260.0, rho_gas=1.2, g=9.81)
 assert abs(mu - 2 * 0.002**2 * (1260 - 1.2) * 9.81 / (9 * 0.02)) < 1e-12
+rho, rho_err = sb.density([6.52, 6.52], [4.0, 4.0], 2.0, 0.01, 0.1)
+assert abs(rho - 1260) < 1e-9                                                   # 2.52 g / 2 mL
+assert abs(rho_err - 1260 * np.hypot(np.sqrt(2) * 0.01 / 2.52, 0.1 / 2)) < 1e-9
+v, v_err = sb.point_velocities(np.array([0.0, 1.0, 2.0]), np.array([0.0, 2.0, 4.0]), 0.02, 0)
+assert np.allclose(v, 2.0) and abs(v_err[1] - np.sqrt(2) * 0.02 * sb.POSITION_ERROR_PX / 2) < 1e-12
 print(f"Hand checks passed (example mu = {mu:.4f} Pa s)")
 
 # ---------- 2. Synthetic video ----------
@@ -51,6 +57,10 @@ writer.release()
 
 sb.CALIBRATION_FILE = tmp / "calibration.json"
 sb.RESULTS_DIR = tmp / "results"
+sb.FLUIDS_FILE = tmp / "fluids.json"
+sb.TRACK_BOX_PX = 12                  # about the synthetic bubble radius (10 px)
+sb.FLUIDS_FILE.write_text('{"empty_syringe_g": [4.0], "volume_mL": 2.0, "scale_error_g": 0.01, '
+                          '"syringe_error_mL": 0.1, "test": {"full_syringe_g": [6.52]}}')
 sys.argv = ["stokes_bubble.py", str(video)]
 
 
@@ -62,7 +72,7 @@ def find_bubble(fig):
     return xs.mean(), ys.mean(), (xs.max() - xs.min()) / 2   # edge-to-edge distance
 
 
-state = {"radius_clicks": []}
+bubble_events = iter([None, ("key", "t"), ("key", "enter")])  # click once, track, finish
 
 
 def fake_wait_for_input(fig):
@@ -71,8 +81,11 @@ def fake_wait_for_input(fig):
         n = len(fig.axes[0].lines)          # one marker per click so far
         return ("click", *RULER[n])
     if title.startswith("BUBBLE"):
-        x, y, _ = find_bubble(fig)
-        return ("click", x, y)
+        event = next(bubble_events)
+        if event is None:
+            x, y, _ = find_bubble(fig)
+            return ("click", x, y)
+        return event
     if title.startswith("RADIUS"):
         x, y, r = find_bubble(fig)
         n = len(fig.axes[0].lines)
@@ -82,8 +95,7 @@ def fake_wait_for_input(fig):
     raise RuntimeError(title)
 
 
-answers = {"Bubble number": "1", "Real length": "5", "Fluid name": "test",
-           "Liquid density": "1260 5", "Reuse": "n"}
+answers = {"Bubble number": "1", "Real length": "5", "Fluid": "test", "Reuse": "n"}
 builtins.input = lambda q: next(v for k, v in answers.items() if k in q)
 sb.wait_for_input = fake_wait_for_input
 sb.main()
@@ -96,5 +108,7 @@ print("\nExpected: s = 0.02 cm/px, v_t = 2.000 cm/s, R = 0.200 cm, "
 assert abs(r["s_cm_per_px"] - 0.02) < 1e-9
 assert abs(r["terminal_velocity_cm_s"] - 2.0) < 0.02, r["terminal_velocity_cm_s"]
 assert abs(r["radius_cm"] - 0.2) < 0.01, r["radius_cm"]
+assert r["n_points"] >= 40, r["n_points"]                  # tracked automatically
+assert abs(r["rho_liquid_kg_m3"] - 1260) < 1e-9
 assert abs(r["viscosity_Pa_s"] - expected_mu) / expected_mu < 0.1
 print("Synthetic-video check passed.")

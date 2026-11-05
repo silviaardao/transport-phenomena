@@ -218,3 +218,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Lab videos: keep them outside the repository
+*.mp4
+*.mov
+*.MOV
+*.avi
+*.m4v

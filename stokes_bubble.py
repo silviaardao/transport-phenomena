@@ -1,15 +1,19 @@
 """
-Lab 1 - Stokes drag: track a rising bubble by hand and estimate the liquid viscosity.
+Lab 1 - Stokes drag: track rising bubbles and estimate the viscosity of each liquid.
 
-Set VIDEO_PATH below to use the same video each time, or pass a video path on the
-command line to override it. If neither is set, you will be asked for the path.
+Run:   python stokes_bubble.py  [path/to/video.mp4]   measure a new bubble
+       python stokes_bubble.py --all                  redo the analysis of every saved bubble
+Set VIDEO_PATH below to use the same video each time. If no path is given, you are asked for it.
 
-Steps: calibrate (click two ends of a known length) -> click the bubble centre in
-successive frames -> click the bubble edges to measure its radius -> pick the
-constant-speed part of the motion -> results are saved in results/<video>_bubble<N>/.
+Steps: calibrate (click two ends of a known length) -> click the bubble once and press "t"
+to track it automatically (or click it frame by frame) -> click the bubble edges to measure
+its radius -> choose the fluid -> pick the constant-speed part of the motion.
+Results (with error bars) are saved in results/<video>_bubble<N>/.
+The liquid densities are calculated from the mass and volume measurements in fluids.json.
 """
 import csv
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -18,15 +22,22 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 # ---------------- Settings you may change ----------------
-VIDEO_PATH = ""       # e.g. r"C:\Users\you\Videos\bubbles.mp4"
-STEP_SECONDS = 0.15   # time between clicked frames; make it smaller for faster bubbles
-FPS_OVERRIDE = None   # e.g. 240 if a slow-motion video reports the wrong frame rate
-N_RADIUS = 3          # number of frames on which the bubble diameter is measured
-RHO_GAS = 1.2         # air density, kg/m^3
-G = 9.81              # gravity, m/s^2
+VIDEO_PATH = ""          # e.g. r"C:\Users\you\Videos\bubbles.mp4"
+STEP_SECONDS = 0.05      # time between points (clicked or tracked); smaller = more points
+FPS_OVERRIDE = None      # e.g. 240 if a slow-motion video reports the wrong frame rate
+N_RADIUS = 3             # number of frames on which the bubble diameter is measured
+POSITION_ERROR_PX = 1.5  # uncertainty of each bubble position, in pixels
+RULER_ERROR_CM = 0.05    # uncertainty of the calibration length (half of a 1 mm division)
+TRACK_BOX_PX = 6         # half size of the patch that recognises the bubble (≈ its radius in px)
+TRACK_SEARCH_PX = 25     # how far the bubble may be from its predicted position, in pixels
+TRACK_MIN_SCORE = 0.5    # tracking stops when the match is worse than this (0 to 1)
+BACKGROUND_SECONDS = 5   # frames within ± this time make the still background
+RHO_GAS = 1.2            # air density, kg/m^3
+G = 9.81                 # gravity, m/s^2
 
 HERE = Path(__file__).resolve().parent
 CALIBRATION_FILE = HERE / "calibration.json"
+FLUIDS_FILE = HERE / "fluids.json"
 RESULTS_DIR = HERE / "results"
 
 # Free the arrow keys and "q" from Matplotlib's shortcuts; we use them for navigation.
@@ -42,8 +53,14 @@ def calibration_factor(p1, p2, length_cm):
     return length_cm / d_pixels
 
 
+def calibration_error(length_cm, d_pixels):
+    """sigma_s from the ruler error and the error of the two clicked ends."""
+    s = length_cm / d_pixels
+    return s * np.hypot(RULER_ERROR_CM / length_cm, np.sqrt(2) * POSITION_ERROR_PX / d_pixels)
+
+
 def heights_cm(y_pixels, s):
-    """Height risen since the first click, in cm. Image y grows downwards."""
+    """Height risen since the first point, in cm. Image y grows downwards."""
     y = np.asarray(y_pixels, dtype=float)
     return (y[0] - y) * s
 
@@ -59,22 +76,55 @@ def fit_terminal_velocity(t, h):
     return v, b, v_se
 
 
+def point_velocities(t, h, s, s_err):
+    """Velocity at each point (central differences) and its error from the position errors."""
+    v = np.gradient(h, t)
+    dt = np.empty_like(t)                     # time span used by each finite difference
+    dt[1:-1] = t[2:] - t[:-2]
+    dt[0], dt[-1] = t[1] - t[0], t[-1] - t[-2]
+    v_err = np.hypot(np.sqrt(2) * s * POSITION_ERROR_PX / dt, v * s_err / s)
+    return v, v_err
+
+
+def standard_error(values):
+    a = np.asarray(values, dtype=float)
+    return a.std(ddof=1) / np.sqrt(len(a)) if len(a) > 1 else 0.0
+
+
+def density(full_g, empty_g, volume_mL, scale_error_g, syringe_error_mL):
+    """rho = (mean full syringe - mean empty syringe) / V, in kg/m^3.
+    Mass error: standard error of both sets of weighings plus the scale error of each.
+    Volume error: the syringe reading error."""
+    m = np.mean(full_g) - np.mean(empty_g)
+    m_err = np.sqrt(standard_error(full_g) ** 2 + standard_error(empty_g) ** 2
+                    + 2 * scale_error_g**2)
+    rho = 1000 * m / volume_mL
+    return float(rho), float(rho * np.hypot(m_err / m, syringe_error_mL / volume_mL))
+
+
 def stokes_viscosity(R_m, vt_m_s, rho_liquid, rho_gas=RHO_GAS, g=G):
     """mu = 2 R^2 (rho_l - rho_g) g / (9 v_t), all in SI units -> Pa s."""
     return 2 * R_m**2 * (rho_liquid - rho_gas) * g / (9 * vt_m_s)
 
 
-def viscosity_uncertainty(mu, R, R_std, vt, vt_std, rho_liquid, rho_std, rho_gas=RHO_GAS):
-    """Error propagation: (s_mu/mu)^2 = (2 s_R/R)^2 + (s_v/v)^2 + (s_rho/(rho_l-rho_g))^2."""
+def viscosity_uncertainty(mu, R, R_std, vt, vt_std, rho_liquid, rho_std, s_rel=0.0,
+                          rho_gas=RHO_GAS):
+    """(s_mu/mu)^2 = (2 s_R/R)^2 + (s_v/v)^2 + (s_rho/(rho_l-rho_g))^2 + (s_s/s)^2.
+    The calibration s enters once because mu ~ R^2/v ~ s^2/s = s."""
     rel = np.sqrt((2 * R_std / R) ** 2 + (vt_std / vt) ** 2
-                  + (rho_std / (rho_liquid - rho_gas)) ** 2)
+                  + (rho_std / (rho_liquid - rho_gas)) ** 2 + s_rel**2)
     return mu * rel
 
 
 # ---------------- Small helpers ----------------
+def clean(text):
+    """Remove arrow-key codes (e.g. ^[[A) typed by mistake in the terminal."""
+    return re.sub(r"\x1b\[[0-9;]*[A-Za-z]|[\x00-\x1f]", "", text).strip()
+
+
 def ask(question, default=None):
     prompt = f"{question} [{default}]: " if default is not None else f"{question}: "
-    answer = input(prompt).strip()
+    answer = clean(input(prompt))
     return answer if answer else str(default)
 
 
@@ -88,6 +138,10 @@ def ask_number_with_std(question):
     return numbers[0], (numbers[1] if len(numbers) > 1 else 0.0)
 
 
+def load_json(path):
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
 def read_frame(cap, index):
     cap.set(cv2.CAP_PROP_POS_FRAMES, index)
     ok, frame = cap.read()
@@ -97,6 +151,7 @@ def read_frame(cap, index):
 def new_figure(figsize=(9, 7)):
     fig, ax = plt.subplots(figsize=figsize)
     plt.show(block=False)
+    print("  -> A figure window is open (it may be behind VS Code). Click and press keys there.")
     return fig, ax
 
 
@@ -146,6 +201,54 @@ def click_points(fig, ax, n, title):
     return points
 
 
+# ---------------- Automatic tracking ----------------
+def gray(frame):
+    return cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY).astype(np.float32)
+
+
+def background(cap, start, fps, n_frames):
+    """Still image without bubbles: median of 31 frames within ±BACKGROUND_SECONDS."""
+    span = BACKGROUND_SECONDS * fps
+    frames = [read_frame(cap, f) for f in
+              np.linspace(max(0, start - span), min(n_frames - 1, start + span), 31).astype(int)]
+    return np.median([gray(f) for f in frames if f is not None], axis=0)
+
+
+def track_bubble(cap, start, x, y, step, n_frames, fps):
+    """Follow the bubble clicked at (x, y) on frame `start`, every `step` frames.
+    The still background (graduations, ruler) is subtracted, so only moving things remain.
+    In each frame it looks, near the predicted position, for the patch that best matches
+    the bubble as it looked when clicked. Stops when the match gets poor or the bubble
+    moves down (it reached the surface or was lost)."""
+    b, r = TRACK_BOX_PX, TRACK_SEARCH_PX
+    bg = background(cap, start, fps, n_frames)
+    img = gray(read_frame(cap, start)) - bg
+    H, W = img.shape
+    cx, cy = round(x), round(y)
+    if not (b <= cx < W - b and b <= cy < H - b):
+        return {}
+    template = img[cy - b:cy + b + 1, cx - b:cx + b + 1]
+    found, vx, vy = {}, 0.0, 0.0
+    for f in range(start + step, n_frames, step):
+        frame = read_frame(cap, f)
+        if frame is None:
+            break
+        px, py = round(x + vx), round(y + vy)            # predicted position
+        x0, y0, x1, y1 = px - b - r, py - b - r, px + b + r + 1, py + b + r + 1
+        if x0 < 0 or y0 < 0 or x1 > W or y1 > H:
+            break
+        patch = gray(frame)[y0:y1, x0:x1] - bg[y0:y1, x0:x1]
+        score = cv2.matchTemplate(patch, template, cv2.TM_CCOEFF_NORMED)
+        _, best, _, (mx, my) = cv2.minMaxLoc(score)
+        nx, ny = x0 + mx + b + (x - cx), y0 + my + b + (y - cy)
+        if best < TRACK_MIN_SCORE or ny > y + 2:
+            break
+        vx, vy, x, y = nx - x, ny - y, nx, ny
+        cx, cy = round(x), round(y)
+        found[f] = (float(x), float(y))
+    return found
+
+
 # ---------------- Interactive steps ----------------
 def get_video_path():
     if len(sys.argv) > 1:
@@ -162,7 +265,7 @@ def get_video_path():
 
 def get_calibration(video_path, frame):
     """Return s [cm/pixel]: reuse a saved value or click two points of known length."""
-    saved = json.loads(CALIBRATION_FILE.read_text()) if CALIBRATION_FILE.exists() else {}
+    saved = load_json(CALIBRATION_FILE)
     key = video_path.name
     if key in saved:
         s = saved[key]["s_cm_per_px"]
@@ -192,19 +295,21 @@ def get_calibration(video_path, frame):
 
 
 def click_bubble(cap, n_frames, fps):
-    """Show one frame every STEP_SECONDS and record the clicked bubble centre.
-    Keys: right = skip, left = back, up/down = jump 10 steps,
-    backspace = delete point on this frame, Enter = finish."""
+    """Show one frame every STEP_SECONDS and record the bubble centre.
+    Click = mark centre, t = track automatically from the last click,
+    right/left = one step, up/down = 1 s, backspace = delete point, Enter = finish."""
     step = max(1, round(STEP_SECONDS * fps))
+    jump = max(step, round(fps / step) * step)        # about 1 s, a whole number of steps
     print(f"Showing one frame every {step} frames ({step / fps:.3f} s).")
+    print("Go to the frame where the bubble is clearly visible, click its centre and press t "
+          "to track it automatically. Check the red points with the left arrow and click to "
+          "correct any of them. Enter = finish.")
     points = {}   # frame index -> (x, y)
-    index = 0
+    index, last_click = 0, None
     fig, ax = new_figure()
     image = ax.imshow(read_frame(cap, 0))
-    trail, = ax.plot([], [], "r.", ms=6)
+    trail, = ax.plot([], [], "r.", ms=4)
     current, = ax.plot([], [], "y+", ms=18, mew=2)
-    print("Click the bubble centre. Right arrow = skip frame, left = back, "
-          "up/down = jump 10 steps, backspace = delete point, Enter = finish.")
     while True:
         frame = read_frame(cap, index)
         if frame is None:
@@ -214,26 +319,36 @@ def click_bubble(cap, n_frames, fps):
         here = points.get(index)
         current.set_data([here[0]] if here else [], [here[1]] if here else [])
         ax.set_title(f"BUBBLE  frame {index}/{n_frames - 1}   t = {index / fps:.3f} s   "
-                     f"({len(points)} points)\nclick centre | → skip | ← back | "
-                     "↑↓ jump | backspace delete | Enter finish")
+                     f"({len(points)} points)\nclick centre | t auto-track | → ← step | "
+                     "↑↓ 1 s | backspace delete | Enter finish", fontsize=10)
         event = wait_for_input(fig)
         if event[0] == "click":
             points[index] = (event[1], event[2])
+            last_click = index
             index += step
         elif event[0] == "closed" or event[1] in ("enter", "escape"):
             break
+        elif event[1] == "t":
+            if last_click is None:
+                print("Click the bubble centre first, then press t.")
+                continue
+            print("Tracking...")
+            found = track_bubble(cap, last_click, *points[last_click], step, n_frames, fps)
+            points.update(found)
+            print(f"Tracked {len(found)} more points from frame {last_click}.")
+            if found:
+                index = max(found)                   # show where the tracking stopped
         elif event[1] == "right":
             index += step
         elif event[1] == "left":
             index = max(0, index - step)
         elif event[1] == "up":
-            index += 10 * step
+            index += jump
         elif event[1] == "down":
-            index = max(0, index - 10 * step)
+            index = max(0, index - jump)
         elif event[1] == "backspace":
             points.pop(index, None)
-        if index >= n_frames:
-            break
+        index = min(index, (n_frames - 1) // step * step)
     plt.close(fig)
     return [[f, x, y] for f, (x, y) in sorted(points.items())]
 
@@ -257,10 +372,31 @@ def measure_radius(cap, clicks):
     return edges
 
 
+def choose_fluid(m):
+    """Pick a fluid from fluids.json. Without mass/volume data there, type the density."""
+    names = [k for k, v in load_json(FLUIDS_FILE).items() if isinstance(v, dict)]
+    m["fluid"] = ask(f"Fluid ({', '.join(names)})" if names else "Fluid name",
+                     names[0] if names else "water")
+    if fluid_density(m["fluid"]) is None:
+        print(f"No mass/volume measurements for '{m['fluid']}' in fluids.json yet.")
+        m["rho_liquid"], m["rho_liquid_std"] = ask_number_with_std(
+            "Liquid density in kg/m^3 (optionally followed by its std, e.g. '1260 5')")
+
+
+def fluid_density(name):
+    """(rho, sigma_rho) in kg/m^3 from the measurements in fluids.json, or None."""
+    data = load_json(FLUIDS_FILE)
+    f = data.get(name)
+    if not f or not f.get("full_syringe_g"):
+        return None
+    return density(f["full_syringe_g"], data["empty_syringe_g"], data["volume_mL"],
+                   data["scale_error_g"], data["syringe_error_mL"])
+
+
 def choose_fit_range(t, h):
     """Click the start and end of the straight part of h(t). Enter = second half."""
     fig, ax = new_figure((8, 5))
-    ax.plot(t, h, "o")
+    ax.plot(t, h, "o", ms=3)
     ax.set_xlabel("Time (s)")
     ax.set_ylabel("Height (cm)")
     ax.grid(True)
@@ -281,116 +417,160 @@ def choose_fit_range(t, h):
 
 
 # ---------------- Analysis and output ----------------
-def analyse(m, out_dir):
+def analyse(m, out_dir, show=True):
+    m["fluid"] = clean(m["fluid"])
     frames, x_px, y_px = np.array(m["clicks"], dtype=float).T
     t = frames / m["fps"]
     s = m["s_cm_per_px"]
+    cal = load_json(CALIBRATION_FILE).get(m["video"], {})
+    s_err = calibration_error(cal["length_cm"], cal["d_pixels"]) if "d_pixels" in cal else 0.0
     h = heights_cm(y_px, s)
-    v = np.gradient(h, t)
+    h_err = np.hypot(s * POSITION_ERROR_PX, h * s_err / s)
+    v, v_err = point_velocities(t, h, s, s_err)
 
     t1, t2 = m["fit_range_s"]
     in_fit = (t >= t1) & (t <= t2)
     if in_fit.sum() < 3:
         sys.exit("Fewer than 3 points in the fit range - choose a wider range.")
     vt, b, vt_se = fit_terminal_velocity(t[in_fit], h[in_fit])
+    vt_err = np.hypot(vt_se, vt * s_err / s)          # fit error + calibration error
 
     diam_px = np.array([np.hypot(x2 - x1, y2 - y1) for _, x1, y1, x2, y2 in m["radius_clicks"]])
     R_cm = s * diam_px / 2
     R_mean = R_cm.mean()
     R_std = R_cm.std(ddof=1) if len(R_cm) > 1 else 0.0
+    R_err = np.hypot(R_std, R_mean * s_err / s)
 
-    rho, rho_std = m["rho_liquid"], m["rho_liquid_std"]
+    measured = fluid_density(m["fluid"])
+    rho, rho_std = measured if measured else (m["rho_liquid"], m["rho_liquid_std"])
     mu = stokes_viscosity(R_mean / 100, vt / 100, rho)
-    mu_unc = viscosity_uncertainty(mu, R_mean, R_std, vt, vt_se, rho, rho_std)
+    mu_unc = viscosity_uncertainty(mu, R_mean, R_std, vt, vt_se, rho, rho_std, s_err / s)
     reynolds = rho * (vt / 100) * (2 * R_mean / 100) / mu
 
     # Data table
     with open(out_dir / "positions.csv", "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["frame", "time_s", "x_px", "y_px", "height_cm", "velocity_cm_s", "in_fit"])
-        for row in zip(frames.astype(int), t, x_px, y_px, h, v, in_fit.astype(int)):
+        w.writerow(["frame", "time_s", "x_px", "y_px", "height_cm", "height_err_cm",
+                    "velocity_cm_s", "velocity_err_cm_s", "in_fit"])
+        for row in zip(frames.astype(int), t, x_px, y_px, h, h_err, v, v_err, in_fit.astype(int)):
             w.writerow([f"{val:.6g}" if isinstance(val, float) else val for val in row])
 
     # Plots
     name = out_dir.name
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    ax.plot(t, h, "o", label="measured")
+    ax.errorbar(t, h, yerr=h_err, fmt="o", ms=3, capsize=2, elinewidth=0.8, label="measured")
     ax.plot(t[in_fit], vt * t[in_fit] + b, "r-", lw=2,
-            label=f"linear fit: $v_t$ = {vt:.3f} ± {vt_se:.3f} cm/s")
+            label=f"linear fit: $v_t$ = {vt:.3f} ± {vt_err:.3f} cm/s")
     ax.axvspan(t1, t2, color="r", alpha=0.08)
     ax.set_xlabel("Time (s)")
     ax.set_ylabel("Height above first point (cm)")
-    ax.set_title(f"Bubble position vs time — {name}")
+    ax.set_title(f"Bubble position vs time — {m['fluid']}, {name}", fontsize=9)
     ax.grid(True)
     ax.legend()
     fig.tight_layout()
     fig.savefig(out_dir / "position_vs_time.png", dpi=200)
 
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    ax.plot(t, v, "o-", label="point velocity (finite differences)")
-    ax.axhline(vt, color="r", lw=2, label=f"terminal velocity = {vt:.3f} cm/s")
+    ax.errorbar(t, v, yerr=v_err, fmt="o", ms=3, capsize=2, elinewidth=0.8,
+                label="point velocity (central differences)")
+    ax.axhline(vt, color="r", lw=2, label=f"terminal velocity = {vt:.3f} ± {vt_err:.3f} cm/s")
+    ax.axhspan(vt - vt_err, vt + vt_err, color="r", alpha=0.15)
     ax.axvspan(t1, t2, color="r", alpha=0.08)
     ax.set_xlabel("Time (s)")
     ax.set_ylabel("Velocity (cm/s)")
-    ax.set_ylim(min(0, v.min()) * 1.2, max(v.max(), vt) * 1.3)
-    ax.set_title(f"Bubble velocity vs time — {name}")
+    ax.set_ylim(min(0, np.percentile(v - v_err, 2)) * 1.2, np.percentile(v + v_err, 98) * 1.2)
+    ax.set_title(f"Bubble velocity vs time — {m['fluid']}, {name}", fontsize=9)
     ax.grid(True)
     ax.legend()
     fig.tight_layout()
     fig.savefig(out_dir / "velocity_vs_time.png", dpi=200)
 
     results = {"fluid": m["fluid"], "rho_liquid_kg_m3": rho, "rho_liquid_std_kg_m3": rho_std,
-               "s_cm_per_px": s, "fps": m["fps"], "n_points": int(len(t)),
-               "fit_range_s": [t1, t2], "n_fit_points": int(in_fit.sum()),
-               "radius_cm_each": R_cm.tolist(), "radius_cm": R_mean, "radius_std_cm": R_std,
-               "terminal_velocity_cm_s": vt, "terminal_velocity_se_cm_s": vt_se,
+               "s_cm_per_px": s, "s_err_cm_per_px": s_err, "fps": m["fps"],
+               "n_points": int(len(t)), "fit_range_s": [t1, t2], "n_fit_points": int(in_fit.sum()),
+               "radius_cm_each": R_cm.tolist(), "radius_cm": R_mean, "radius_err_cm": R_err,
+               "terminal_velocity_cm_s": vt, "terminal_velocity_err_cm_s": vt_err,
                "viscosity_Pa_s": mu, "viscosity_unc_Pa_s": mu_unc, "reynolds": reynolds}
     (out_dir / "results.json").write_text(json.dumps(results, indent=2))
-    update_summary(name, results)
 
     print(f"\n===== Results for {name} ({m['fluid']}) =====")
-    print(f"Calibration      s   = {s:.5f} cm/pixel")
-    print(f"Points clicked       = {len(t)}  (fit uses {in_fit.sum()} between {t1:.3f} and {t2:.3f} s)")
-    print(f"Bubble radius    R   = {R_mean:.4f} ± {R_std:.4f} cm  ({len(R_cm)} measurements)")
-    print(f"Terminal speed   v_t = {vt:.4f} ± {vt_se:.4f} cm/s  (± = fit standard error)")
-    print(f"Liquid density   rho = {rho:g} ± {rho_std:g} kg/m^3")
+    print(f"Calibration      s   = {s:.5f} ± {s_err:.5f} cm/pixel")
+    print(f"Points           n   = {len(t)}  (fit uses {in_fit.sum()} between {t1:.3f} and {t2:.3f} s)")
+    print(f"Bubble radius    R   = {R_mean:.4f} ± {R_err:.4f} cm  ({len(R_cm)} measurements)")
+    print(f"Terminal speed   v_t = {vt:.4f} ± {vt_err:.4f} cm/s")
+    print(f"Liquid density   rho = {rho:.1f} ± {rho_std:.1f} kg/m^3"
+          f"{'  (from fluids.json)' if measured else '  (typed in)'}")
     print(f"Viscosity        mu  = {mu:.4g} ± {mu_unc:.2g} Pa s")
     print(f"Reynolds number  Re  = {reynolds:.3g}  (Stokes law needs Re << 1)")
+    if reynolds > 0.5:
+        print("  WARNING: Re is not << 1, so Stokes' law is not accurate for this bubble.")
     print(f"Saved in {out_dir}")
-    plt.show()
+    if show:
+        plt.show()
+    plt.close("all")
+    return name, results
 
 
-def update_summary(name, r):
-    """Keep one row per bubble in results/summary.csv and print mean ± std per fluid."""
+def write_summary(all_results):
+    """results/summary.csv (one row per bubble), mean ± std per fluid and a comparison plot."""
     path = RESULTS_DIR / "summary.csv"
     rows = {}
     if path.exists():
         with open(path, newline="") as fh:
             rows = {row["bubble"]: row for row in csv.DictReader(fh)}
-    rows[name] = {"bubble": name, "fluid": r["fluid"],
-                  "rho_kg_m3": f"{r['rho_liquid_kg_m3']:g}",
-                  "R_cm": f"{r['radius_cm']:.5g}", "R_std_cm": f"{r['radius_std_cm']:.3g}",
-                  "vt_cm_s": f"{r['terminal_velocity_cm_s']:.5g}",
-                  "vt_se_cm_s": f"{r['terminal_velocity_se_cm_s']:.3g}",
-                  "mu_Pa_s": f"{r['viscosity_Pa_s']:.5g}",
-                  "mu_unc_Pa_s": f"{r['viscosity_unc_Pa_s']:.3g}",
-                  "Re": f"{r['reynolds']:.3g}"}
+    for name, r in all_results:
+        rows[name] = {"bubble": name, "fluid": r["fluid"],
+                      "rho_kg_m3": f"{r['rho_liquid_kg_m3']:.5g}",
+                      "rho_err_kg_m3": f"{r['rho_liquid_std_kg_m3']:.3g}",
+                      "R_cm": f"{r['radius_cm']:.5g}", "R_err_cm": f"{r['radius_err_cm']:.3g}",
+                      "vt_cm_s": f"{r['terminal_velocity_cm_s']:.5g}",
+                      "vt_err_cm_s": f"{r['terminal_velocity_err_cm_s']:.3g}",
+                      "mu_Pa_s": f"{r['viscosity_Pa_s']:.5g}",
+                      "mu_unc_Pa_s": f"{r['viscosity_unc_Pa_s']:.3g}",
+                      "Re": f"{r['reynolds']:.3g}", "n_points": r["n_points"]}
+    fields = list(rows[all_results[0][0]])
     with open(path, "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(rows[name]))
+        w = csv.DictWriter(fh, fieldnames=fields, restval="", extrasaction="ignore")
         w.writeheader()
         w.writerows(rows.values())
 
-    print("\nAll bubbles so far (results/summary.csv), mean ± std per fluid:")
-    for fluid in sorted({row["fluid"] for row in rows.values()}):
+    print("\nAll bubbles (results/summary.csv), mean ± std per fluid:")
+    fluids = sorted({row["fluid"] for row in rows.values()})
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    for i, fluid in enumerate(fluids):
         group = [row for row in rows.values() if row["fluid"] == fluid]
         print(f"  {fluid} ({len(group)} bubbles)")
         for key, unit in (("R_cm", "cm"), ("vt_cm_s", "cm/s"), ("mu_Pa_s", "Pa s")):
             vals = np.array([float(row[key]) for row in group])
             std = vals.std(ddof=1) if len(vals) > 1 else 0.0
             print(f"    {key:8s} = {vals.mean():.4g} ± {std:.2g} {unit}")
+        mu = np.array([float(row["mu_Pa_s"]) for row in group])
+        mu_err = np.array([float(row.get("mu_unc_Pa_s") or 0) for row in group])
+        x = i + np.linspace(-0.15, 0.15, len(group)) if len(group) > 1 else [i]
+        ax.errorbar(x, mu, yerr=mu_err, fmt="o", capsize=3)
+        ax.hlines(mu.mean(), i - 0.25, i + 0.25, colors="k")
+    ax.set_xticks(range(len(fluids)), fluids)
+    ax.set_yscale("log")
+    ax.set_ylabel("Viscosity μ (Pa s)")
+    ax.set_title("Viscosity of each bubble (line = mean per fluid)")
+    ax.grid(True, which="both", alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(RESULTS_DIR / "viscosity_by_fluid.png", dpi=200)
+    plt.close(fig)
+
+
+def reanalyse_all():
+    """Redo every saved bubble without clicking (e.g. after changing errors in fluids.json)."""
+    done = [analyse(json.loads(p.read_text()), p.parent, show=False)
+            for p in sorted(RESULTS_DIR.glob("*/measurements.json"))]
+    if not done:
+        sys.exit("No saved bubbles in results/.")
+    write_summary(done)
 
 
 def main():
+    if "--all" in sys.argv:
+        return reanalyse_all()
     video_path = get_video_path()
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
@@ -413,14 +593,13 @@ def main():
         if len(m["clicks"]) < 3:
             sys.exit("Need at least 3 bubble positions.")
         m["radius_clicks"] = measure_radius(cap, m["clicks"])
-        m["fluid"] = ask("Fluid name (e.g. glycerol)", "water")
-        m["rho_liquid"], m["rho_liquid_std"] = ask_number_with_std(
-            "Liquid density in kg/m^3 (optionally followed by its std, e.g. '1260 5')")
+        choose_fluid(m)
         frames, _, y_px = np.array(m["clicks"], dtype=float).T
         m["fit_range_s"] = choose_fit_range(frames / fps, heights_cm(y_px, m["s_cm_per_px"]))
         saved.write_text(json.dumps(m, indent=2))
     cap.release()
-    analyse(m, out_dir)
+    result = analyse(m, out_dir)
+    write_summary([result])
 
 
 if __name__ == "__main__":
