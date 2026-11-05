@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 # ---------------- Settings you may change ----------------
-FRAME_STEP = 3        # click the bubble every FRAME_STEP frames
+FRAME_STEP = 150      # at 150 fps, click the bubble about once per 5 seconds
 FPS_OVERRIDE = None   # e.g. 240 if a slow-motion video reports the wrong frame rate
 N_RADIUS = 3          # number of frames on which the bubble diameter is measured
 RHO_GAS = 1.2         # air density, kg/m^3
