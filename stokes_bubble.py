@@ -1,8 +1,8 @@
 """
 Lab 1 - Stokes drag: track a rising bubble by hand and estimate the liquid viscosity.
 
-Run:   python stokes_bubble.py  [path/to/video.mp4]
-(or the VS Code "Run Python File" button; you will then be asked for the video path)
+Set VIDEO_PATH below to use the same video each time, or pass a video path on the
+command line to override it. If neither is set, you will be asked for the path.
 
 Steps: calibrate (click two ends of a known length) -> click the bubble centre in
 successive frames -> click the bubble edges to measure its radius -> pick the
@@ -18,6 +18,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 # ---------------- Settings you may change ----------------
+VIDEO_PATH = ""       # e.g. r"C:\Users\you\Videos\bubbles.mp4"
 STEP_SECONDS = 0.15   # time between clicked frames; make it smaller for faster bubbles
 FPS_OVERRIDE = None   # e.g. 240 if a slow-motion video reports the wrong frame rate
 N_RADIUS = 3          # number of frames on which the bubble diameter is measured
@@ -149,6 +150,8 @@ def click_points(fig, ax, n, title):
 def get_video_path():
     if len(sys.argv) > 1:
         text = sys.argv[1]
+    elif VIDEO_PATH:
+        text = VIDEO_PATH
     else:
         text = ask("Video file (you can drag it into this terminal)")
     path = Path(text.strip().strip("'\"").replace("\\ ", " ")).expanduser()
