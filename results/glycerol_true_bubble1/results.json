@@ -1,0 +1,27 @@
+{
+  "fluid": "glycerol",
+  "data_source": "carmen",
+  "rho_liquid_kg_m3": 1240.0000000000002,
+  "rho_liquid_std_kg_m3": 36.00000000000001,
+  "s_cm_per_px": 0.039305728111413495,
+  "s_err_cm_per_px": 0.0015044899692629832,
+  "fps": 30.0,
+  "n_points": 86,
+  "fit_range_s": [
+    5.0491827956989255,
+    5.684580645161293
+  ],
+  "n_fit_points": 10,
+  "radius_cm_each": [
+    0.3647069196175763,
+    0.0,
+    0.6570953552000002
+  ],
+  "radius_cm": 0.34060075827252545,
+  "radius_err_cm": 0.3294683158954463,
+  "terminal_velocity_cm_s": 11.06526849474158,
+  "terminal_velocity_err_cm_s": 0.45132711539244375,
+  "viscosity_Pa_s": 0.28313069491218495,
+  "viscosity_unc_Pa_s": 0.5475079378348826,
+  "reynolds": 3.3012034691604755
+}

@@ -33,6 +33,11 @@ assert abs(rho - 1260) < 1e-9                                                   
 assert abs(rho_err - 1260 * np.hypot(np.sqrt(2) * 0.01 / 2.52, 0.1 / 2)) < 1e-9
 v, v_err = sb.point_velocities(np.array([0.0, 1.0, 2.0]), np.array([0.0, 2.0, 4.0]), 0.02, 0)
 assert np.allclose(v, 2.0) and abs(v_err[1] - np.sqrt(2) * 0.02 * sb.POSITION_ERROR_PX / 2) < 1e-12
+original_choose_fit_range = sb.choose_fit_range
+sb.choose_fit_range = lambda t, h: [float(t[0]), float(t[-1])]
+assert sb.reselect_fit_range({"clicks": [[0, 0, 10], [30, 0, 8], [60, 0, 5]],
+                              "fps": 30, "s_cm_per_px": 0.1}) == [0.0, 2.0]
+sb.choose_fit_range = original_choose_fit_range
 print(f"Hand checks passed (example mu = {mu:.4f} Pa s)")
 
 # ---------- 2. Synthetic video ----------
@@ -60,7 +65,20 @@ sb.RESULTS_DIR = tmp / "results"
 sb.FLUIDS_FILE = tmp / "fluids.json"
 sb.TRACK_BOX_PX = 12                  # about the synthetic bubble radius (10 px)
 sb.FLUIDS_FILE.write_text('{"empty_syringe_g": [4.0], "volume_mL": 2.0, "scale_error_g": 0.01, '
-                          '"syringe_error_mL": 0.1, "test": {"full_syringe_g": [6.52]}}')
+                          '"syringe_error_mL": 0.1, "water": {"full_syringe_g": [6.52]}}')
+assert abs(sb.fluid_density("water", "silvia")[0] - 1260) < 1e-9
+sb.FLUIDS_FILE.write_text(
+    '{"silvia": {"empty_syringe_g": [4.0], "volume_mL": 2.0, "scale_error_g": 0.01, '
+    '"syringe_error_mL": 0.1, "fluids": {"water": {"full_syringe_g": [6.52]}}}, '
+    '"carmen": {"measurements": {"weight_syringe_g": [4.0], '
+    '"weight_water_plus_syringe_g": [6.52], "vol_water_mL": 2.0}, '
+    '"measurement_errors": {"weight_syringe_g": 0.01, '
+    '"weight_water_plus_syringe_g": 0.01, "vol_water_mL": 0.1}}}')
+assert abs(sb.fluid_density("water", "silvia")[0] - 1260) < 1e-9
+carmen_rho, carmen_rho_err = sb.fluid_density("water", "carmen")
+assert abs(carmen_rho - 1260) < 1e-9
+assert abs(carmen_rho_err - 1000 * (0.02 / 2 + 2.52 * 0.1 / 2**2)) < 1e-9
+assert sb.fluid_density("oil", "carmen") is None
 sys.argv = ["stokes_bubble.py", str(video)]
 
 
@@ -95,7 +113,8 @@ def fake_wait_for_input(fig):
     raise RuntimeError(title)
 
 
-answers = {"Bubble number": "1", "Real length": "5", "Fluid": "test", "Reuse": "n"}
+answers = {"Fluid to evaluate": "water", "Data source": "carmen",
+           "Bubble number": "1", "Real length": "5", "Reuse": "n"}
 builtins.input = lambda q: next(v for k, v in answers.items() if k in q)
 sb.wait_for_input = fake_wait_for_input
 sb.main()
@@ -110,5 +129,6 @@ assert abs(r["terminal_velocity_cm_s"] - 2.0) < 0.02, r["terminal_velocity_cm_s"
 assert abs(r["radius_cm"] - 0.2) < 0.01, r["radius_cm"]
 assert r["n_points"] >= 40, r["n_points"]                  # tracked automatically
 assert abs(r["rho_liquid_kg_m3"] - 1260) < 1e-9
+assert r["data_source"] == "carmen"
 assert abs(r["viscosity_Pa_s"] - expected_mu) / expected_mu < 0.1
 print("Synthetic-video check passed.")

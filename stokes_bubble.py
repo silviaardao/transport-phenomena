@@ -103,6 +103,46 @@ def density(full_g, empty_g, volume_mL, scale_error_g, syringe_error_mL):
     return float(rho), float(rho * np.hypot(m_err / m, syringe_error_mL / volume_mL))
 
 
+def carmen_density(fluid, data):
+    """Return Carmen's density and linearly propagated error in kg/m^3.
+
+    Repeated weight readings are averaged. Uncertainties use the requested
+    first-order sum of absolute derivative contributions, not quadrature.
+    """
+    measurements = data.get("measurements", {})
+    errors = data.get("measurement_errors", {})
+    full_key = f"weight_{fluid}_plus_syringe_g"
+    volume_key = f"vol_{fluid}_mL"
+    required = (measurements.get("weight_syringe_g"), measurements.get(full_key),
+                measurements.get(volume_key), errors.get("weight_syringe_g"),
+                errors.get(full_key), errors.get(volume_key))
+    if any(value is None for value in required):
+        return None
+
+    empty_values, full_values, volume = required[:3]
+    if not empty_values or not full_values:
+        return None
+    empty_g = float(np.mean(empty_values))
+    full_g = float(np.mean(full_values))
+    volume_mL = float(volume)
+    if volume_mL <= 0:
+        return None
+
+    empty_error_g, full_error_g, volume_error_mL = map(float, required[3:])
+    if min(empty_error_g, full_error_g, volume_error_mL) < 0:
+        return None
+
+    mass_g = full_g - empty_g
+    if mass_g <= 0:
+        return None
+    rho = 1000 * mass_g / volume_mL
+    rho_error = 1000 * (
+        (full_error_g + empty_error_g) / volume_mL
+        + abs(mass_g) * volume_error_mL / volume_mL**2
+    )
+    return float(rho), float(rho_error)
+
+
 def stokes_viscosity(R_m, vt_m_s, rho_liquid, rho_gas=RHO_GAS, g=G):
     """mu = 2 R^2 (rho_l - rho_g) g / (9 v_t), all in SI units -> Pa s."""
     return 2 * R_m**2 * (rho_liquid - rho_gas) * g / (9 * vt_m_s)
@@ -251,13 +291,19 @@ def track_bubble(cap, start, x, y, step, n_frames, fps):
 
 
 # ---------------- Interactive steps ----------------
-def get_video_path():
+def get_video_path(data_source, fluid):
     if len(sys.argv) > 1:
         text = sys.argv[1]
     elif VIDEO_PATH:
         text = VIDEO_PATH
     else:
-        text = ask("Video file (you can drag it into this terminal)")
+        data = load_json(FLUIDS_FILE).get(data_source, {})
+        text = data.get("video_paths", {}).get(fluid, "")
+        if not text:
+            text = ask(f"Video file for {data_source}'s {fluid} data "
+                       "(you can drag it into this terminal)")
+        else:
+            text = str(HERE / text)
     path = Path(text.strip().strip("'\"").replace("\\ ", " ")).expanduser()
     if not path.exists():
         sys.exit(f"Video not found: {path}")
@@ -373,25 +419,54 @@ def measure_radius(cap, clicks):
     return edges
 
 
-def choose_fluid(m):
-    """Pick a fluid from fluids.json. Without mass/volume data there, type the density."""
-    names = [k for k, v in load_json(FLUIDS_FILE).items() if isinstance(v, dict)]
-    m["fluid"] = ask(f"Fluid ({', '.join(names)})" if names else "Fluid name",
-                     names[0] if names else "water")
-    if fluid_density(m["fluid"]) is None:
-        print(f"No mass/volume measurements for '{m['fluid']}' in fluids.json yet.")
-        m["rho_liquid"], m["rho_liquid_std"] = ask_number_with_std(
-            "Liquid density in kg/m^3 (optionally followed by its std, e.g. '1260 5')")
+def choose_option(question, choices):
+    """Ask for one option by name or number, returning its normalized name."""
+    print(question)
+    for i, choice in enumerate(choices, 1):
+        print(f"  {i}. {choice}")
+    while True:
+        answer = clean(ask(f"{question} ({'/'.join(choices)})")).lower()
+        if answer.isdigit() and 1 <= int(answer) <= len(choices):
+            return choices[int(answer) - 1]
+        for choice in choices:
+            if answer == choice.lower():
+                return choice
+        print(f"Choose one of: {', '.join(choices)}.")
 
 
-def fluid_density(name):
-    """(rho, sigma_rho) in kg/m^3 from the measurements in fluids.json, or None."""
+def choose_fluid(m, fluid, data_source):
+    """Set the selected fluid and reject datasets without complete density inputs."""
+    m["fluid"] = fluid
+    m["data_source"] = data_source
+    measured = fluid_density(fluid, data_source)
+    if measured is None:
+        if data_source == "carmen":
+            sys.exit("Carmen's density measurements are incomplete or invalid. "
+                     f"Check the measurements and their errors in {FLUIDS_FILE}.")
+        sys.exit(f"No density measurements for '{fluid}' in {data_source}'s dataset "
+                 f"in {FLUIDS_FILE}.")
+
+
+def fluid_density(name, data_source="silvia"):
+    """(rho, sigma_rho) in kg/m^3 from the selected dataset, or None."""
     data = load_json(FLUIDS_FILE)
-    f = data.get(name)
-    if not f or not f.get("full_syringe_g"):
+    dataset = data.get(data_source)
+    if data_source == "carmen":
+        return carmen_density(name, dataset) if dataset else None
+    if dataset is None and "empty_syringe_g" in data:
+        # Support older flat fluids.json files, including the synthetic-video check.
+        dataset = data
+    if not dataset:
         return None
-    return density(f["full_syringe_g"], data["empty_syringe_g"], data["volume_mL"],
-                   data["scale_error_g"], data["syringe_error_mL"])
+    fluids = dataset.get("fluids", dataset)
+    f = fluids.get(name)
+    if (not f or not f.get("full_syringe_g") or not dataset.get("empty_syringe_g")
+            or not dataset.get("volume_mL")):
+        return None
+    if "scale_error_g" not in dataset or "syringe_error_mL" not in dataset:
+        return None
+    return density(f["full_syringe_g"], dataset["empty_syringe_g"], dataset["volume_mL"],
+                   dataset["scale_error_g"], dataset["syringe_error_mL"])
 
 
 def choose_fit_range(t, h):
@@ -415,6 +490,12 @@ def choose_fit_range(t, h):
     if len(picks) < 2:
         return [float(t[len(t) // 2]), float(t[-1])]
     return [min(picks), max(picks)]
+
+
+def reselect_fit_range(m):
+    """Choose a new fit range from the positions in saved measurements."""
+    frames, _, y_px = np.array(m["clicks"], dtype=float).T
+    return choose_fit_range(frames / m["fps"], heights_cm(y_px, m["s_cm_per_px"]))
 
 
 # ---------------- Analysis and output ----------------
@@ -442,7 +523,7 @@ def analyse(m, out_dir, show=True):
     R_std = R_cm.std(ddof=1) if len(R_cm) > 1 else 0.0
     R_err = np.hypot(R_std, R_mean * s_err / s)
 
-    measured = fluid_density(m["fluid"])
+    measured = fluid_density(m["fluid"], m.get("data_source", "silvia"))
     rho, rho_std = measured if measured else (m["rho_liquid"], m["rho_liquid_std"])
     mu = stokes_viscosity(R_mean / 100, vt / 100, rho)
     mu_unc = viscosity_uncertainty(mu, R_mean, R_std, vt, vt_se, rho, rho_std, s_err / s)
@@ -464,7 +545,8 @@ def analyse(m, out_dir, show=True):
             label=f"linear fit: $v_t$ = {vt:.3f} ± {vt_err:.3f} cm/s")
     ax.axvspan(t1, t2, color="r", alpha=0.08)
     ax.set_ylabel("Height above first point (cm)")
-    ax.set_title(f"Bubble position and velocity vs time — {m['fluid']}, {name}", fontsize=9)
+    ax.set_title(f"Bubble position and velocity vs time — "
+                 f"{m.get('data_source', 'silvia').capitalize()} {m['fluid']}, {name}", fontsize=9)
     ax.grid(True)
     ax.legend()
 
@@ -483,7 +565,8 @@ def analyse(m, out_dir, show=True):
     fig.tight_layout()
     fig.savefig(out_dir / "position_velocity_vs_time.png", dpi=200)
 
-    results = {"fluid": m["fluid"], "rho_liquid_kg_m3": rho, "rho_liquid_std_kg_m3": rho_std,
+    results = {"fluid": m["fluid"], "data_source": m.get("data_source", "silvia"),
+               "rho_liquid_kg_m3": rho, "rho_liquid_std_kg_m3": rho_std,
                "s_cm_per_px": s, "s_err_cm_per_px": s_err, "fps": m["fps"],
                "n_points": int(len(t)), "fit_range_s": [t1, t2], "n_fit_points": int(in_fit.sum()),
                "radius_cm_each": R_cm.tolist(), "radius_cm": R_mean, "radius_err_cm": R_err,
@@ -496,6 +579,7 @@ def analyse(m, out_dir, show=True):
     print(f"Points           n   = {len(t)}  (fit uses {in_fit.sum()} between {t1:.3f} and {t2:.3f} s)")
     print(f"Bubble radius    R   = {R_mean:.4f} ± {R_err:.4f} cm  ({len(R_cm)} measurements)")
     print(f"Terminal speed   v_t = {vt:.4f} ± {vt_err:.4f} cm/s")
+    print(f"Data source          = {m.get('data_source', 'silvia').capitalize()}")
     print(f"Liquid density   rho = {rho:.1f} ± {rho_std:.1f} kg/m^3"
           f"{'  (from fluids.json)' if measured else '  (typed in)'}")
     print(f"Viscosity        mu  = {mu:.4g} ± {mu_unc:.2g} Pa s")
@@ -518,6 +602,7 @@ def write_summary(all_results):
             rows = {row["bubble"]: row for row in csv.DictReader(fh)}
     for name, r in all_results:
         rows[name] = {"bubble": name, "fluid": r["fluid"],
+                      "data_source": r.get("data_source", "silvia"),
                       "rho_kg_m3": f"{r['rho_liquid_kg_m3']:.5g}",
                       "rho_err_kg_m3": f"{r['rho_liquid_std_kg_m3']:.3g}",
                       "R_cm": f"{r['radius_cm']:.5g}", "R_err_cm": f"{r['radius_err_cm']:.3g}",
@@ -532,12 +617,14 @@ def write_summary(all_results):
         w.writeheader()
         w.writerows(rows.values())
 
-    print("\nAll bubbles (results/summary.csv), mean ± std per fluid:")
-    fluids = sorted({row["fluid"] for row in rows.values()})
+    print("\nAll bubbles (results/summary.csv), mean ± std per data source and fluid:")
+    groups = sorted({(row.get("data_source", "silvia"), row["fluid"])
+                     for row in rows.values()})
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    for i, fluid in enumerate(fluids):
-        group = [row for row in rows.values() if row["fluid"] == fluid]
-        print(f"  {fluid} ({len(group)} bubbles)")
+    for i, (data_source, fluid) in enumerate(groups):
+        group = [row for row in rows.values()
+                 if row.get("data_source", "silvia") == data_source and row["fluid"] == fluid]
+        print(f"  {data_source.capitalize()} — {fluid} ({len(group)} bubbles)")
         for key, unit in (("R_cm", "cm"), ("vt_cm_s", "cm/s"), ("mu_Pa_s", "Pa s")):
             vals = np.array([float(row[key]) for row in group])
             std = vals.std(ddof=1) if len(vals) > 1 else 0.0
@@ -547,7 +634,8 @@ def write_summary(all_results):
         x = i + np.linspace(-0.15, 0.15, len(group)) if len(group) > 1 else [i]
         ax.errorbar(x, mu, yerr=mu_err, fmt="o", capsize=3)
         ax.hlines(mu.mean(), i - 0.25, i + 0.25, colors="k")
-    ax.set_xticks(range(len(fluids)), fluids)
+    ax.set_xticks(range(len(groups)), [f"{source.capitalize()} {fluid}"
+                                       for source, fluid in groups], rotation=30, ha="right")
     ax.set_yscale("log")
     ax.set_ylabel("Viscosity μ (Pa s)")
     ax.set_title("Viscosity of each bubble (line = mean per fluid)")
@@ -569,7 +657,11 @@ def reanalyse_all():
 def main():
     if "--all" in sys.argv:
         return reanalyse_all()
-    video_path = get_video_path()
+    fluid = choose_option("Fluid to evaluate", ["water", "oil", "glycerol"])
+    data_source = choose_option("Data source", ["silvia", "carmen"])
+    video_path = get_video_path(data_source, fluid)
+    m = {}
+    choose_fluid(m, fluid, data_source)
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         sys.exit(f"OpenCV could not open {video_path}")
@@ -584,14 +676,18 @@ def main():
 
     if saved.exists() and ask_yes("Reuse the saved clicks for this bubble (no new clicking)?"):
         m = json.loads(saved.read_text())
+        m["fluid"] = fluid
+        m["data_source"] = data_source
+        if ask_yes("Choose the fit range again using these saved bubble positions?", default=False):
+            m["fit_range_s"] = reselect_fit_range(m)
+        saved.write_text(json.dumps(m, indent=2))
     else:
-        m = {"video": video_path.name, "fps": fps, "step_seconds": STEP_SECONDS}
+        m.update({"video": video_path.name, "fps": fps, "step_seconds": STEP_SECONDS})
         m["s_cm_per_px"] = get_calibration(video_path, read_frame(cap, 0))
         m["clicks"] = click_bubble(cap, n_frames, fps)
         if len(m["clicks"]) < 3:
             sys.exit("Need at least 3 bubble positions.")
         m["radius_clicks"] = measure_radius(cap, m["clicks"])
-        choose_fluid(m)
         frames, _, y_px = np.array(m["clicks"], dtype=float).T
         m["fit_range_s"] = choose_fit_range(frames / fps, heights_cm(y_px, m["s_cm_per_px"]))
         saved.write_text(json.dumps(m, indent=2))
