@@ -1,0 +1,3 @@
+bubble,fluid,data_source,rho_kg_m3,rho_err_kg_m3,R_cm,R_err_cm,vt_cm_s,vt_err_cm_s,mu_Pa_s,mu_unc_Pa_s,Re,n_points
+d9542269-8b1e-44b0-ad31-b3cb7d32aeb1_bubble11,oil,,982,49.9,0.18816,0.0162,7.5528,0.429,0.10023,0.0151,2.78,7
+d9542269-8b1e-44b0-ad31-b3cb7d32aeb1_bubble1,glycerol,silvia,1332,67.3,0.24822,0.0523,14.737,3.95,0.12129,0.0594,8.03,10

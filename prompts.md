@@ -62,3 +62,28 @@ You need to plot velocity vs time apart from terminal velocity.
 And the final plot, can you make it look like an actual curve (so include a line), and for the terminal velocity include a dashed line?
 
 *(Result: the AI agent joined the v(t) points with a line and drew the terminal velocity as a red dashed line.)*
+
+### 2026-11-12 — Prompt 10
+Could we now build a folder for the diffusion lab? We are performing the diffusion lab analysis today.
+
+*(Result: the AI agent created the diffusion/ folder with diffusion.py, which does both analyses of the guide: relative concentration vs time, C = 1 − I_m/I_r from a measurement and a clear-water reference region, and vs position along a strip at 3 or more times, calibrated in cm. It also added `--compare` for hot vs cold plots, and check_diffusion.py. A first version of the check failed at t = 5 s because it ignored that the strip is averaged over 11 px; the check was corrected to average the exact answer over the same width.)*
+
+### 2026-11-12 — Prompt 11
+I have the measurement reference and the video in my laptop folder. We can try. Also make sure that the folder and repo structure is clear, because my teammate and I want to share it and we both want to understand it.
+
+*(Result: the AI agent found the diffusion video in Downloads and ran the program on it with test selections; all outputs were produced. It reorganised the repository into setup/, lab1_stokes/ and lab2_diffusion/ (renamed from diffusion/), each with its own README, program, check, calibration and results, and a root README with the folder map. Video paths in fluids.json now start at the repository folder. All checks still pass.)*
+
+### 2026-11-12 — Prompt 12
+Also, it was cold and hot water. I am assuming we need another video. I will find it and let you know.
+
+### 2026-11-12 — Prompt 13
+The second video (cold water) has just been uploaded to my Downloads folder.
+
+*(Result: the AI agent identified the first video as hot water and the new one as cold water, and copied both to videos/diffusion_hot.MP4 and videos/diffusion_cold.MP4; the videos/ folder is ignored by git.)*
+
+### 2026-11-12 — Prompt 14
+OK. Can we run it and try to obtain the diffusion graphs?
+
+*(The AI agent asked two questions. Answers: the reference length is the Petri-dish diameter, 10 cm; yes, correct the uneven lighting by dividing by a frame of clear water taken before the drop.)*
+
+*(Result: the AI agent added the lighting correction (a "blank" frame chosen before t = 0) and tested it with a synthetic video with uneven lighting: the error went from 0.16 to 0.004. One check (peak position at t = 25 s) failed because the top of the broad profile is flat; it was changed to the centre of the half-maximum width. The agent then chose the selections for both videos (blank frame, t = 0 after the hand leaves, measurement region 0.8 cm from the drop centre, reference region of clear water, strip through the drop, profiles at 10, 60, 120 and 160 s) and saved them, so they can be reproduced or changed. Result: the hot-water drop spreads about twice as fast as the cold one (half-maximum width 1.02 → 1.93 cm vs 1.05 → 1.53 cm between 10 and 160 s).)*

@@ -1,0 +1,38 @@
+{
+  "video": "diffusion_hot.MP4",
+  "fps": 23.991320666197513,
+  "step_seconds": 1.0,
+  "strip_half_width_px": 5,
+  "label": "hot",
+  "blank_frame": 20,
+  "t0_frame": 196,
+  "profile_frames": [
+    436,
+    1635,
+    3075,
+    4035
+  ],
+  "measure_box": [
+    354,
+    460,
+    363,
+    469
+  ],
+  "reference_box": [
+    217,
+    344,
+    247,
+    374
+  ],
+  "strip_px": [
+    [
+      187,
+      464
+    ],
+    [
+      467,
+      464
+    ]
+  ],
+  "s_cm_per_px": 0.02544529262086514
+}

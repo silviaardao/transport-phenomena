@@ -1,0 +1,38 @@
+{
+  "video": "diffusion_cold.MP4",
+  "fps": 23.995358090185675,
+  "step_seconds": 1.0,
+  "strip_half_width_px": 5,
+  "label": "cold",
+  "blank_frame": 8,
+  "t0_frame": 184,
+  "profile_frames": [
+    424,
+    1624,
+    3063,
+    4023
+  ],
+  "measure_box": [
+    350,
+    449,
+    359,
+    458
+  ],
+  "reference_box": [
+    213,
+    333,
+    243,
+    363
+  ],
+  "strip_px": [
+    [
+      183,
+      453
+    ],
+    [
+      463,
+      453
+    ]
+  ],
+  "s_cm_per_px": 0.025510204081632654
+}

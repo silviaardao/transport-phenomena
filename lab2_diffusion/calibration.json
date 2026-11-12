@@ -1,0 +1,51 @@
+{
+  "diffusion_hot.MP4": {
+    "length_cm": 10.0,
+    "d_pixels": 393.0,
+    "s_cm_per_px": 0.02544529262086514,
+    "points_px": [
+      [
+        107.0,
+        464.0
+      ],
+      [
+        500.0,
+        464.0
+      ]
+    ],
+    "note": "outer diameter of the Petri dish"
+  },
+  "diffusion_cold.MP4": {
+    "length_cm": 10.0,
+    "d_pixels": 392.0,
+    "s_cm_per_px": 0.025510204081632654,
+    "points_px": [
+      [
+        121.0,
+        456.0
+      ],
+      [
+        513.0,
+        456.0
+      ]
+    ],
+    "note": "outer diameter of the Petri dish"
+  },
+  "d843058b-aa9a-490d-af5a-d18cb7bc18a5.MP4": {
+    "length_cm": 10.0,
+    "d_pixels": 392.0,
+    "s_cm_per_px": 0.025510204081632654,
+    "points_px": [
+      [
+        121.0,
+        456.0
+      ],
+      [
+        513.0,
+        456.0
+      ]
+    ],
+    "note": "outer diameter of the Petri dish",
+    "copied_from": "diffusion_cold.MP4"
+  }
+}

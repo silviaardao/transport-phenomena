@@ -1,8 +1,8 @@
 """
 Lab 1 - Stokes drag: track rising bubbles and estimate the viscosity of each liquid.
 
-Run:   python stokes_bubble.py  [path/to/video.mp4]   measure a new bubble
-       python stokes_bubble.py --all                  redo the analysis of every saved bubble
+Run:   python lab1_stokes/stokes_bubble.py  [path/to/video.mp4]   measure a new bubble
+       python lab1_stokes/stokes_bubble.py --all                  redo every saved bubble
 Set VIDEO_PATH below to use the same video each time. If no path is given, you are asked for it.
 
 Steps: calibrate (click two ends of a known length) -> click the bubble once and press "t"
@@ -303,7 +303,7 @@ def get_video_path(data_source, fluid):
             text = ask(f"Video file for {data_source}'s {fluid} data "
                        "(you can drag it into this terminal)")
         else:
-            text = str(HERE / text)
+            text = str(HERE.parent / text)          # paths in fluids.json start at the repo folder
     path = Path(text.strip().strip("'\"").replace("\\ ", " ")).expanduser()
     if not path.exists():
         sys.exit(f"Video not found: {path}")

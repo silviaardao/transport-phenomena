@@ -225,3 +225,7 @@ __marimo__/
 *.MOV
 *.avi
 *.m4v
+*.MP4
+# Personal video folders inside the repo (e.g. videos_carmen/, Videos_silvia/)
+[Vv]ideos*/
+.DS_Store
