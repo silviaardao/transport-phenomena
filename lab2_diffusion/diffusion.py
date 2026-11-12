@@ -427,19 +427,22 @@ def analyse(m, video_path, out_dir, show=True):
     plt.close("all")
 
 
-def plot_profiles(ax, d):
+def plot_profiles(ax, d, normalize=False):
     for t in np.unique(d["time_s"]):
         sel = d["time_s"] == t
-        ax.plot(d["x_cm"][sel], d["C_relative"][sel], lw=1.5, label=f"t = {t:.0f} s")
+        C = d["C_relative"][sel]
+        ax.plot(d["x_cm"][sel], C / C.max() if normalize else C, lw=1.5, label=f"t = {t:.0f} s")
     ax.axhline(0, color="k", lw=0.8)
     ax.set_xlabel("Position along the strip, x (cm)")
-    ax.set_ylabel(r"Relative concentration $C = 1 - I/I_r$ (–)")
+    ax.set_ylabel(r"Normalised concentration $C/C_{max}$ (–)" if normalize
+                  else r"Relative concentration $C = 1 - I/I_r$ (–)")
     ax.grid(True)
     ax.legend(fontsize=8)
 
 
 def compare():
-    """Hot vs cold: all C(t) curves on one plot, and the profiles of each video side by side."""
+    """Hot vs cold: all C(t) curves on one plot, and the profiles of each video side by side.
+    Also a normalised version (each curve divided by its own maximum) to compare the shapes."""
     runs = []
     for p in sorted(RESULTS_DIR.glob("*/measurements.json")):
         if (p.parent / "concentration_vs_time.csv").exists():
@@ -448,26 +451,31 @@ def compare():
     if not runs:
         sys.exit("No analysed videos in lab2_diffusion/results/.")
 
-    fig, ax = plt.subplots(figsize=(7, 4.5))
-    for label, folder in runs:
-        d = read_csv(folder / "concentration_vs_time.csv")
-        ax.plot(d["time_s"], d["C_relative"], "-", lw=1.5, label=label)
-    ax.set_xlabel("Time since injection (s)")
-    ax.set_ylabel(r"Relative concentration $C = 1 - I_m/I_r$ (–)")
-    ax.set_title("Relative concentration vs time — comparison")
-    ax.grid(True)
-    ax.legend(fontsize=8)
-    fig.tight_layout()
-    fig.savefig(RESULTS_DIR / "comparison_vs_time.png", dpi=200)
+    for normalize, suffix in ((False, ""), (True, "_normalized")):
+        what = "Normalised concentration" if normalize else "Relative concentration"
+        fig, ax = plt.subplots(figsize=(7, 4.5))
+        for label, folder in runs:
+            d = read_csv(folder / "concentration_vs_time.csv")
+            C = d["C_relative"]
+            ax.plot(d["time_s"], C / C.max() if normalize else C, "-", lw=1.5, label=label)
+        ax.set_xlabel("Time since injection (s)")
+        ax.set_ylabel(r"Normalised concentration $C/C_{max}$ (–)" if normalize
+                      else r"Relative concentration $C = 1 - I_m/I_r$ (–)")
+        ax.set_title(f"{what} vs time — comparison")
+        ax.grid(True)
+        ax.legend(fontsize=8)
+        fig.tight_layout()
+        fig.savefig(RESULTS_DIR / f"comparison_vs_time{suffix}.png", dpi=200)
 
-    fig, axes = plt.subplots(1, len(runs), figsize=(5 * len(runs), 4.5), sharey=True, squeeze=False)
-    for ax, (label, folder) in zip(axes[0], runs):
-        plot_profiles(ax, read_csv(folder / "concentration_vs_position.csv"))
-        ax.set_title(label, fontsize=10)
-    fig.suptitle("Relative concentration vs position — comparison")
-    fig.tight_layout()
-    fig.savefig(RESULTS_DIR / "comparison_vs_position.png", dpi=200)
-    print(f"Saved comparison_vs_time.png and comparison_vs_position.png in {RESULTS_DIR}")
+        fig, axes = plt.subplots(1, len(runs), figsize=(5 * len(runs), 4.5), sharey=True, squeeze=False)
+        for ax, (label, folder) in zip(axes[0], runs):
+            plot_profiles(ax, read_csv(folder / "concentration_vs_position.csv"), normalize)
+            ax.set_title(label, fontsize=10)
+        fig.suptitle(f"{what} vs position — comparison")
+        fig.tight_layout()
+        fig.savefig(RESULTS_DIR / f"comparison_vs_position{suffix}.png", dpi=200)
+    print(f"Saved comparison_vs_time(_normalized).png and comparison_vs_position(_normalized).png "
+          f"in {RESULTS_DIR}")
     plt.show()
 
 

@@ -97,3 +97,13 @@ Problema: la gráfica nos está saliendo negativa, porque estamos haciendo el cu
 Está buggeado. Me pide miles de cajas.
 
 *(Result: the AI agent found that when the checks failed, the reason was printed only in the terminal and a new window opened again, so it looked like the program kept asking for boxes with no explanation. Now everything happens in one window: after the three selections, the checks are shown in the window title (green if OK, red with the reasons if not), and the user presses Enter to accept (even with warnings) or r to draw again. It was tested with simulated clicks: a bad selection, then r, then a good selection and Enter.)*
+
+### 2026-11-12 — Prompt 17
+Me gustan los resultados de comparison vs time y comparison vs position. En general todo está bastante bien. Vamos a probar a crear una gráfica normalizada, dividiendo las curvas por el máximo, para comparar escalas.
+
+*(Result: the AI agent added a normalised version of both comparison plots (each curve divided by its own maximum, C/C_max), saved as comparison_vs_time_normalized.png and comparison_vs_position_normalized.png next to the original ones when running `python lab2_diffusion/diffusion.py --compare`.)*
+
+### 2026-11-12 — Prompt 18
+Quiero solo incluir las carpetas nuevas. Las demás las quiero borrar.
+
+*(Result: the AI agent deleted the two old result folders from before the region fix (01ecae06… and d843058b…) and regenerated the four comparison plots with only diffusion_hot and diffusion_cold.)*
