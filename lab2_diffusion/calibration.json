@@ -47,5 +47,20 @@
     ],
     "note": "outer diameter of the Petri dish",
     "copied_from": "diffusion_cold.MP4"
+  },
+  "01ecae06-ac5d-4f58-8b2f-e200ac4dcd39.MP4": {
+    "length_cm": 9.0,
+    "d_pixels": 387.5726289100138,
+    "s_cm_per_px": 0.02322145406736039,
+    "points_px": [
+      [
+        497.90445269016686,
+        456.4053803339517
+      ],
+      [
+        110.34230055658622,
+        459.25510204081627
+      ]
+    ]
   }
 }

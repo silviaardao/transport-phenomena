@@ -1,3 +1,4 @@
+
 """
 Lab 2 - Diffusion: relative ink concentration from a video of dye spreading in water.
 
@@ -312,22 +313,49 @@ def pick_frames(cap, n_frames, fps, title, n_min, start=0):
     return sorted(picked)
 
 
-def select_regions(frame, m):
-    """Click the measurement region, the clear-water reference region and the strip."""
-    fig, ax = new_figure()
+def select_regions(fig, ax, frame, m):
+    """Click the measurement region, the clear-water reference region and the strip.
+    `frame` is the t = 0 frame: the drop is still small, so clear water is easy to see."""
+    for key in ("measure_box", "reference_box", "strip_px"):
+        m.pop(key, None)
+    ax.clear()
     ax.imshow(frame)
     m["measure_box"] = box_from_corners(*click_points(
         fig, ax, 2, "MEASUREMENT REGION: click two opposite corners of a small box\n"
-                    "where the ink will arrive (fixed position)", "y"))
+                    "next to the drop, where the ink will arrive later", "y"))
     draw_selections(ax, m)
     m["reference_box"] = box_from_corners(*click_points(
         fig, ax, 2, "REFERENCE REGION: click two opposite corners of a box of clear water\n"
-                    "that the ink never reaches, same lighting as the dish", "c"))
+                    "FAR from the drop (the ink must never reach it), inside the dish", "c"))
     draw_selections(ax, m)
     m["strip_px"] = [list(p) for p in click_points(
-        fig, ax, 2, "STRIP: click both ends of a line crossing the ink\n"
-                    "(its middle on the drop centre; x = 0 is the middle)", "m")]
-    plt.close(fig)
+        fig, ax, 2, "STRIP: click both ends of a line through the drop centre\n"
+                    "long enough to cover the ink at the latest time (x = 0 is the middle)", "m")]
+    draw_selections(ax, m)
+
+
+def region_problems(m, video_path, min_side=6, max_ink=0.03):
+    """Reasons why the selections would give wrong (e.g. negative) concentrations."""
+    problems = []
+    for key, name in (("measure_box", "measurement"), ("reference_box", "reference")):
+        x0, y0, x1, y1 = m[key]
+        if min(x1 - x0, y1 - y0) < min_side:
+            problems.append(f"the {name} box is too thin ({x1 - x0} x {y1 - y0} px); "
+                            f"make it at least {min_side} px each side")
+    a, b = m["measure_box"], m["reference_box"]
+    if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]:
+        problems.append("the reference box overlaps the measurement box")
+    # The reference must still be clear water at the latest time: C = 1 - I/I_blank there
+    blank = blank_image(video_path, m.get("blank_frame"))
+    if blank is not None:
+        cap = cv2.VideoCapture(str(video_path))
+        last = corrected(to_gray(read_frame(cap, max(m["profile_frames"]), rgb=False)), blank)
+        cap.release()
+        ink = 1 - box_mean(last, m["reference_box"])
+        if ink > max_ink:
+            problems.append(f"at the latest time the reference box already has ink "
+                            f"(C = {ink:.2f}); place it farther from the drop")
+    return problems
 
 
 # ---------------- Analysis and output ----------------
@@ -443,6 +471,32 @@ def compare():
     plt.show()
 
 
+def choose_regions(cap, video_path, m):
+    """Draw the regions on the t = 0 frame (drop still small), all in one window.
+    After drawing, the checks are shown in the window: Enter = accept, r = draw again."""
+    frame = read_frame(cap, m["t0_frame"])
+    fig, ax = new_figure()
+    while True:
+        select_regions(fig, ax, frame, m)
+        problems = region_problems(m, video_path)
+        if problems:
+            text = "WARNING:\n" + "\n".join("- " + p for p in problems) + \
+                   "\nr = draw again (recommended) | Enter = accept anyway"
+            print("Problems with the regions:\n  - " + "\n  - ".join(problems))
+        else:
+            text = "Regions OK.  Enter = accept | r = draw again"
+        ax.set_title(text, fontsize=9, color="red" if problems else "green")
+        while True:
+            event = wait_for_input(fig)
+            if event[0] == "closed":
+                sys.exit("Window closed - stopped.")
+            if event[0] == "key" and event[1] in ("enter", "r"):
+                break
+        if event[1] == "enter":
+            plt.close(fig)
+            return
+
+
 def main():
     if "--compare" in sys.argv:
         return compare()
@@ -457,8 +511,12 @@ def main():
     out_dir = RESULTS_DIR / video_path.stem
     out_dir.mkdir(parents=True, exist_ok=True)
     saved = out_dir / "measurements.json"
-    if saved.exists() and ask_yes("Reuse the saved selections for this video (no new clicking)?"):
-        m = json.loads(saved.read_text())
+    m = json.loads(saved.read_text()) if saved.exists() else None
+    if m and ask_yes("Reuse the saved selections for this video (no new clicking)?"):
+        pass
+    elif m and ask_yes("Keep the saved times (blank, t = 0, profiles) and only redraw the regions?"):
+        choose_regions(cap, video_path, m)
+        saved.write_text(json.dumps(m, indent=2))
     else:
         name = video_path.stem.lower()
         guess = "hot" if "hot" in name else "cold" if "cold" in name else "reference"
@@ -473,9 +531,8 @@ def main():
         m["profile_frames"] = pick_frames(
             cap, n_frames, fps, f"PROFILE TIMES: press Enter on at least {MIN_PROFILES} frames "
             "(e.g. early, middle, late), then q", MIN_PROFILES, start=m["t0_frame"])
-        late = read_frame(cap, max(m["profile_frames"]))   # ink well spread: easier to choose regions
-        select_regions(late, m)
-        m["s_cm_per_px"] = get_calibration(video_path, late)
+        choose_regions(cap, video_path, m)
+        m["s_cm_per_px"] = get_calibration(video_path, read_frame(cap, m["t0_frame"]))
         saved.write_text(json.dumps(m, indent=2))
     cap.release()
     analyse(m, video_path, out_dir)

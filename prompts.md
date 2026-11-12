@@ -87,3 +87,13 @@ OK. Can we run it and try to obtain the diffusion graphs?
 *(The AI agent asked two questions. Answers: the reference length is the Petri-dish diameter, 10 cm; yes, correct the uneven lighting by dividing by a frame of clear water taken before the drop.)*
 
 *(Result: the AI agent added the lighting correction (a "blank" frame chosen before t = 0) and tested it with a synthetic video with uneven lighting: the error went from 0.16 to 0.004. One check (peak position at t = 25 s) failed because the top of the broad profile is flat; it was changed to the centre of the half-maximum width. The agent then chose the selections for both videos (blank frame, t = 0 after the hand leaves, measurement region 0.8 cm from the drop centre, reference region of clear water, strip through the drop, profiles at 10, 60, 120 and 160 s) and saved them, so they can be reproduced or changed. Result: the hot-water drop spreads about twice as fast as the cold one (half-maximum width 1.02 → 1.93 cm vs 1.05 → 1.53 cm between 10 and 160 s).)*
+
+### 2026-11-12 — Prompt 15
+Problema: la gráfica nos está saliendo negativa, porque estamos haciendo el cuadrado una vez que la concentración ya está expandida. Tienes que hacer que nos deje dibujar el cuadrado cuando aún la gota es pequeña, no sé si me explico, para que las gráficas, tanto de espacio como de tiempo, no tengan valores negativos de concentración.
+
+*(Result: the AI agent found that in that run the reference box had been drawn on top of the ink (so C = 1 − I/I_r < 0 wherever the measurement was lighter than the inked reference) and the measurement box was only 1 pixel tall. The regions are now drawn on the t = 0 frame, when the drop is still small. After drawing, the program checks that each box is at least 6 px per side, that the boxes do not overlap, and that the reference box is still clear water at the latest profile time (C < 0.03); otherwise it asks to draw them again. A new option keeps the saved times and only redraws the regions. The earlier hot and cold selections pass the new checks, and all checks still pass.)*
+
+### 2026-11-12 — Prompt 16
+Está buggeado. Me pide miles de cajas.
+
+*(Result: the AI agent found that when the checks failed, the reason was printed only in the terminal and a new window opened again, so it looked like the program kept asking for boxes with no explanation. Now everything happens in one window: after the three selections, the checks are shown in the window title (green if OK, red with the reasons if not), and the user presses Enter to accept (even with warnings) or r to draw again. It was tested with simulated clicks: a bad selection, then r, then a good selection and Enter.)*
