@@ -43,5 +43,83 @@
         333.68923933209646
       ]
     ]
+  },
+  "oil.mp4": {
+    "length_cm": 30.0,
+    "d_pixels": 780.7082767324298,
+    "s_cm_per_px": 0.0384266452580236,
+    "method": "Fourier period of the 1 cm ticks of the grey ruler, mean of 6 frames (range 25.94-26.05 px/cm); 30 cm span"
+  },
+  "glycerol.mp4": {
+    "length_cm": 30.0,
+    "d_pixels": 780.2485644790269,
+    "s_cm_per_px": 0.038449285735028614,
+    "method": "Fourier period of the 1 cm ticks of the grey ruler, mean of 16 frames (range 26.00-26.02 px/cm); 30 cm span"
+  },
+  "water.mp4": {
+    "length_cm": 30.0,
+    "d_pixels": 852.9398546119812,
+    "s_cm_per_px": 0.03517246830217305,
+    "method": "Fourier period of the 1 cm ticks of the grey ruler, mean of 18 frames (range 28.24-28.76 px/cm); 30 cm span"
+  },
+  "glycerol.MOV": {
+    "n_intervals": 1,
+    "mark_spacing_cm": 1.7,
+    "mark_spacing_err_cm": 0.05,
+    "length_cm": 1.7,
+    "length_err_cm": 0.05,
+    "d_pixels": 230.9694484929935,
+    "s_cm_per_px": 0.007360280812427751,
+    "frame": 0,
+    "points_px": [
+      [
+        1073.8775492993623,
+        1876.7277391307343
+      ],
+      [
+        1070.523574887874,
+        1645.782643939681
+      ]
+    ]
+  },
+  "oil.MOV": {
+    "n_intervals": 1,
+    "mark_spacing_cm": 1.5,
+    "mark_spacing_err_cm": 0.15,
+    "length_cm": 1.5,
+    "length_err_cm": 0.15,
+    "d_pixels": 209.65400658285725,
+    "s_cm_per_px": 0.0071546450480410246,
+    "frame": 0,
+    "points_px": [
+      [
+        1194.5082782311779,
+        1725.1842706723435
+      ],
+      [
+        1205.1484729158994,
+        1515.8004395551438
+      ]
+    ]
+  },
+  "water.MOV": {
+    "n_intervals": 1,
+    "mark_spacing_cm": 1.0,
+    "mark_spacing_err_cm": 0.05,
+    "length_cm": 1.0,
+    "length_err_cm": 0.05,
+    "d_pixels": 97.39694843467721,
+    "s_cm_per_px": 0.010267262127526369,
+    "frame": 0,
+    "points_px": [
+      [
+        1229.2521096415105,
+        3294.100035908791
+      ],
+      [
+        1228.8537614459274,
+        3196.703902088694
+      ]
+    ]
   }
 }

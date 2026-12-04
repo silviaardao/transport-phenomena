@@ -6,6 +6,12 @@
     "Carmen's density uses 1000 * (weight_full - weight_empty) / volume.",
     "Carmen's absolute first-order density error is the sum of absolute derivative contributions."
   ],
+  "cylinders": {
+    "_help": "One entry per video. mark_spacing_cm = distance between consecutive long marks of the cylinder's scale; mark_spacing_err_cm = its uncertainty per interval (half the smallest division, systematic). inner_diameter_cm = inner diameter of the cylinder, measured (null = not known yet: no wall-effect ratio).",
+    "water.MOV":    {"mark_spacing_cm": 1.0, "mark_spacing_err_cm": 0.05, "inner_diameter_cm": null},
+    "glycerol.MOV": {"mark_spacing_cm": 1.7, "mark_spacing_err_cm": 0.05, "inner_diameter_cm": null},
+    "oil.MOV":      {"mark_spacing_cm": 1.5, "mark_spacing_err_cm": 0.05, "inner_diameter_cm": null}
+  },
   "silvia": {
     "empty_syringe_g": [3.93, 3.92, 3.95, 3.96, 3.92],
     "volume_mL": 2.0,
@@ -17,6 +23,11 @@
       "glycerol": {"full_syringe_g": [6.59, 6.58, 6.63, 6.62, 6.58]}
     },
     "video_paths": {
+      "water": "../qide videos/water.MOV",
+      "oil": "../qide videos/oil.MOV",
+      "glycerol": "../qide videos/glycerol.MOV"
+    },
+    "video_paths_before_dec_2026": {
       "water": "Videos_silvia/water.MOV",
       "oil": "Videos_silvia/oil_true.MOV",
       "glycerol": ""

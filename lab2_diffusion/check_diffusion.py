@@ -81,6 +81,30 @@ def main():
         ok &= check(f"   peak centre (cm)", float(half.max() + half.min()) / 2, 0, S)
         fwhm_true = 2 * np.sqrt(4 * D * (tf + TAU) * np.log(2)) * S
         ok &= check(f"   FWHM (cm)", float(half.max() - half.min()), fwhm_true, 2 * S)
+    # Effective diffusivity: sigma^2 = 2 D (t + tau) per axis, D = 4 px^2/s = 0.0016 cm^2/s.
+    # (a) Exact profiles: tests the FWHM -> sigma^2 -> D calculation itself.
+    times = np.arange(5, 30, 2.5)
+    x_px = np.arange(-100, 101, 1.0)
+    fit = d.effective_diffusivity(times, [d.fwhm(x_px * S, c_exact(CX + x_px, CY, tw))
+                                          for tw in times])
+    ok &= check("effective D from exact profiles (cm^2/s)", fit["D_cm2_s"], D * S**2,
+                0.01 * D * S**2)
+    ok &= check("   sigma^2 vs t is linear (1 = yes)",
+                float(fit["shape"] == "linear (diffusive)"), 1, 0)
+    # (b) From the synthetic video. JPEG compression and 8-bit grey levels distort the late,
+    # faint profiles (peak C ~ 0.12, i.e. ~24 grey levels), which makes D about 10 % low,
+    # so the tolerance is 15 %. With a lossless video the error is 2-6 %.
+    frames = [BLANK_FRAMES + f for f in range(50, 300, 25)]  # t = 5 ... 27.5 s
+    rows = np.array(d.concentration_vs_position(video, frames, p1, p2, ref, S, BLANK_FRAMES, FPS,
+                                                blank_frame=0))
+    times = np.unique(rows[:, 0])
+    widths = [d.fwhm(rows[rows[:, 0] == tw, 1], rows[rows[:, 0] == tw, 4]) for tw in times]
+    fit = d.effective_diffusivity(times, widths)
+    ok &= check("effective D from the video (cm^2/s)", fit["D_cm2_s"], D * S**2,
+                0.15 * D * S**2)
+    ok &= check("FWHM of a sampled Gaussian (sigma = 1)",
+                d.fwhm(np.linspace(-5, 5, 201), np.exp(-np.linspace(-5, 5, 201) ** 2 / 2)),
+                2.3548, 0.002)
     print("\nALL CHECKS PASSED" if ok else "\nSOME CHECKS FAILED")
 
 

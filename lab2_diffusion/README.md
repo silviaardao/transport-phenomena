@@ -6,6 +6,7 @@ Program: `diffusion.py`. Run every command from the **repository folder**.
 python lab2_diffusion/diffusion.py videos/diffusion_hot.MP4       # analyse one video
 python lab2_diffusion/diffusion.py videos/diffusion_cold.MP4
 python lab2_diffusion/diffusion.py --compare                      # hot vs cold comparison plots
+python lab2_diffusion/diffusion.py --all                          # redo both videos, no clicking
 python lab2_diffusion/check_diffusion.py                          # verification
 ```
 
@@ -39,10 +40,13 @@ The camera moved slightly between the videos, so each has its own calibration. T
 distance and the same times are used in both so they can be compared directly.
 
 Results (`--compare`):
-- At 0.8 cm from the centre, C reaches 0.27 after about 75 s in hot water. In cold water
-  it reaches only 0.13, after about 120 s, and then decreases as the ink spreads further.
-- Width of the profile where C is above half its maximum, from t = 10 s to 160 s:
-  hot 1.02 → 1.93 cm, cold 1.05 → 1.53 cm. The hot drop spreads about twice as fast.
+- At 0.8 cm from the centre, C reaches a plateau of ≈0.28 after about 80 s in hot water. In
+  cold water it reaches only 0.14, after about 125 s, and then decreases as the ink spreads further.
+- Width of the profile where C is above half its maximum (FWHM), from t = 10 s to 160 s:
+  hot 1.06 → 1.98 cm, cold 1.07 → 1.54 cm. The hot drop spreads about twice as fast.
+- Effective diffusivity from σ² = σ0² + 2Dt (σ = FWHM/2.355, 16 times every 10 s):
+  hot (1.44 ± 0.10)×10⁻³ cm²/s, cold (0.68 ± 0.04)×10⁻³ cm²/s. σ² grows slower than
+  linearly in both (fast early spreading that slows down), so this is not pure diffusion.
 
 ## Method
 - Intensity: grayscale value (0–255).
@@ -64,7 +68,9 @@ Results (`--compare`):
 ## Output: `lab2_diffusion/results/<video>/`
 - `measurements.json` (selections), `selections.png` (regions and strip drawn on the frame).
 - `concentration_vs_time.csv` / `.png`, `concentration_vs_position.csv` / `.png`.
-- `lab2_diffusion/results/comparison_vs_time.png` and `comparison_vs_position.png` (`--compare`).
+- `width_vs_time.csv` / `.png` and `diffusion_fit.json` (effective D with its standard error).
+- `lab2_diffusion/results/comparison_vs_time.png`, `comparison_vs_position.png` (also
+  `_normalized`) and `comparison_width_vs_time.png` (`--compare`).
 
 ## Verification
 `python lab2_diffusion/check_diffusion.py` checks the guide's case (I_m = 80, I_r = 100 →

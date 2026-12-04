@@ -4,6 +4,7 @@ Lab 2 - Diffusion: relative ink concentration from a video of dye spreading in w
 
 Run:   python lab2_diffusion/diffusion.py [path/to/video.mp4]   analyse one video (cold, hot, reference)
        python lab2_diffusion/diffusion.py --compare            compare every analysed video (hot vs cold)
+       python lab2_diffusion/diffusion.py --all                redo every saved video (no clicking)
 Set VIDEO_PATH below to use the same video each time. If no path is given, you are asked for it.
 
 A. Concentration vs time: a fixed measurement region and a clear-water reference region.
@@ -13,6 +14,9 @@ A. Concentration vs time: a fixed measurement region and a clear-water reference
 B. Concentration vs position: at >= 3 chosen times, the intensity along a narrow strip that
    crosses the ink (averaged across its width): C(x) = 1 - I(x) / I_r. Positions in cm with
    the calibration s = L_cm / d_pixels.
+C. Effective diffusivity: profile width (FWHM) every 10 s, sigma = FWHM/2.355 and a linear fit
+   sigma^2 = sigma0^2 + 2 D t (D = slope/2 with its standard error); a quadratic term tells
+   whether sigma^2 grows linearly (diffusive) or faster (convective).
 C is an intensity-based relative measure, not an absolute concentration.
 Results are saved in lab2_diffusion/results/<video>/.
 """
@@ -31,6 +35,7 @@ VIDEO_PATH = ""            # e.g. "../videos/diffusion_cold.mp4"
 STEP_SECONDS = 1.0         # time between points of the concentration-vs-time curve
 STRIP_HALF_WIDTH_PX = 5    # the strip is 2*5+1 = 11 pixels wide
 MIN_PROFILES = 3           # number of times for the concentration-vs-position plot (at least)
+WIDTH_STEP_SECONDS = 10    # profile width (FWHM) every 10 s for the effective-D fit
 FPS_OVERRIDE = None        # e.g. 30 if the video reports a wrong frame rate
 
 HERE = Path(__file__).resolve().parent
@@ -47,6 +52,42 @@ plt.rcParams["keymap.quit"] = []
 def relative_concentration(I_m, I_r):
     """C = 1 - I_m / I_r. Dye darkens the water, so more dye -> lower I -> higher C."""
     return 1 - np.asarray(I_m, dtype=float) / np.asarray(I_r, dtype=float)
+
+
+def fwhm(x, C):
+    """Full width at half maximum of a profile C(x): the half-maximum crossings on each side of
+    the peak, interpolated linearly between samples. Returns nan if a side never drops below."""
+    x, C = np.asarray(x, float), np.asarray(C, float)
+    i, half = int(np.argmax(C)), C.max() / 2
+    left = np.nonzero(C[:i] < half)[0]
+    right = np.nonzero(C[i:] < half)[0]
+    if not len(left) or not len(right):
+        return float("nan")
+    a, b = left[-1], i + right[0]                     # last point below half on each side
+    xl = np.interp(half, [C[a], C[a + 1]], [x[a], x[a + 1]])
+    xr = np.interp(half, [C[b], C[b - 1]], [x[b], x[b - 1]])
+    return float(xr - xl)
+
+
+def effective_diffusivity(t, width):
+    """Gaussian spreading: sigma = FWHM / 2.355 and sigma^2 = sigma0^2 + 2 D t.
+    Linear fit of sigma^2 vs t: D = slope / 2, with its standard error and R^2.
+    A quadratic term (sigma^2 = a + b t + c t^2) tests the shape: c > 2 SE(c) means sigma^2
+    grows faster than linearly (accelerating, convective spreading), |c| < 2 SE(c) is
+    compatible with linear (diffusive) growth."""
+    t, sigma2 = np.asarray(t, float), (np.asarray(width, float) / 2.355) ** 2
+    (slope, intercept), cov = np.polyfit(t, sigma2, 1, cov=True)
+    residuals = sigma2 - (slope * t + intercept)
+    r2 = 1 - np.sum(residuals**2) / np.sum((sigma2 - sigma2.mean()) ** 2)
+    out = {"D_cm2_s": slope / 2, "D_se_cm2_s": float(np.sqrt(cov[0, 0])) / 2,
+           "sigma0_sq_cm2": float(intercept), "r_squared": float(r2), "n_times": int(len(t))}
+    if len(t) >= 5:
+        (c, _, _), cov2 = np.polyfit(t, sigma2, 2, cov=True)
+        c_se = float(np.sqrt(cov2[0, 0]))
+        out.update(quadratic_c_cm2_s2=float(c), quadratic_c_se=c_se,
+                   shape="faster than linear (convective)" if c > 2 * c_se else
+                         "slower than linear" if c < -2 * c_se else "linear (diffusive)")
+    return {k: float(v) if isinstance(v, np.floating) else v for k, v in out.items()}
 
 
 def calibration_factor(p1, p2, length_cm):
@@ -386,7 +427,7 @@ def analyse(m, video_path, out_dir, show=True):
     fig, ax = plt.subplots(figsize=(7, 4.5))
     ax.plot(t, C, "o-", ms=3)
     ax.axhline(0, color="k", lw=0.8)
-    ax.set_xlabel("Time since injection (s)")
+    ax.set_xlabel("Time from first analysed frame (s)")
     ax.set_ylabel(r"Relative concentration $C = 1 - I_m/I_r$ (–)")
     ax.set_title(f"Relative concentration vs time — {label}", fontsize=10)
     ax.grid(True)
@@ -403,6 +444,27 @@ def analyse(m, video_path, out_dir, show=True):
     plt.gca().set_title(f"Relative concentration vs position — {label}", fontsize=10)
     plt.gcf().tight_layout()
     plt.gcf().savefig(out_dir / "concentration_vs_position.png", dpi=200)
+
+    print("C. Profile width vs time and effective diffusivity...")
+    step_w = round(WIDTH_STEP_SECONDS * fps)
+    first, last = min(m["profile_frames"]), max(m["profile_frames"])
+    width_frames = list(range(first, last + 1, step_w)) + ([last] if (last - first) % step_w else [])
+    rows_w = concentration_vs_position(video_path, width_frames, *m["strip_px"], m["reference_box"],
+                                       m["s_cm_per_px"], t0, fps, m.get("blank_frame"))
+    prof = np.array(rows_w)
+    times = np.unique(prof[:, 0])
+    widths = np.array([fwhm(prof[prof[:, 0] == tw, 1], prof[prof[:, 0] == tw, 4]) for tw in times])
+    keep = np.isfinite(widths)
+    write_csv(out_dir / "width_vs_time.csv", ["time_s", "fwhm_cm", "sigma_cm", "sigma2_cm2"],
+              [(float(tw), float(w), float(w / 2.355), float((w / 2.355) ** 2))
+               for tw, w in zip(times[keep], widths[keep])])
+    fit = effective_diffusivity(times[keep], widths[keep])
+    (out_dir / "diffusion_fit.json").write_text(json.dumps(fit, indent=2))
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    plot_width(ax, times[keep], widths[keep], fit, label)
+    ax.set_title(f"Profile width vs time — {label}", fontsize=10)
+    fig.tight_layout()
+    fig.savefig(out_dir / "width_vs_time.png", dpi=200)
 
     # Picture of the selections, to check them and to show in the report
     cap = cv2.VideoCapture(str(video_path))
@@ -421,6 +483,10 @@ def analyse(m, video_path, out_dir, show=True):
           f"(max {C.max():.3f} at t = {t[C.argmax()]:.1f} s)")
     print(f"C vs x:      {len(m['profile_frames'])} profiles at t = "
           + ", ".join(f"{(f - t0) / fps:.1f}" for f in m["profile_frames"]) + " s")
+    print(f"Width:       FWHM {widths[keep][0]:.2f} -> {widths[keep][-1]:.2f} cm "
+          f"({times[keep][0]:.0f} -> {times[keep][-1]:.0f} s, {keep.sum()} times)")
+    print(f"Effective D = {fit['D_cm2_s']:.3g} ± {fit['D_se_cm2_s']:.2g} cm^2/s "
+          f"(R^2 = {fit['r_squared']:.3f}); sigma^2 vs t is {fit.get('shape', '?')}")
     print(f"Saved in {out_dir}")
     if show:
         plt.show()
@@ -440,6 +506,19 @@ def plot_profiles(ax, d, normalize=False):
     ax.legend(fontsize=8)
 
 
+def plot_width(ax, t, width, fit, label, color=None):
+    """sigma^2 = (FWHM/2.355)^2 against time, with the linear fit sigma0^2 + 2 D t."""
+    sigma2 = (np.asarray(width) / 2.355) ** 2
+    line, = ax.plot(t, sigma2, "o", ms=4, color=color, label=f"{label}")
+    ax.plot(t, fit["sigma0_sq_cm2"] + 2 * fit["D_cm2_s"] * np.asarray(t), "-", color=line.get_color(),
+            label=f"fit: D = ({fit['D_cm2_s'] * 1e3:.2f} ± {fit['D_se_cm2_s'] * 1e3:.2f})"
+                  r"$\times10^{-3}$ cm$^2$/s")
+    ax.set_xlabel("Time from first analysed frame (s)")
+    ax.set_ylabel(r"$\sigma^2 = (\mathrm{FWHM}/2.355)^2$ (cm$^2$)")
+    ax.grid(True)
+    ax.legend(fontsize=7, loc="upper left")
+
+
 def compare():
     """Hot vs cold: all C(t) curves on one plot, and the profiles of each video side by side.
     Also a normalised version (each curve divided by its own maximum) to compare the shapes."""
@@ -447,36 +526,58 @@ def compare():
     for p in sorted(RESULTS_DIR.glob("*/measurements.json")):
         if (p.parent / "concentration_vs_time.csv").exists():
             m = json.loads(p.read_text())
-            runs.append((f"{m['label']} ({Path(m['video']).stem})", p.parent))
+            runs.append((m["label"], p.parent))
     if not runs:
         sys.exit("No analysed videos in lab2_diffusion/results/.")
 
     for normalize, suffix in ((False, ""), (True, "_normalized")):
         what = "Normalised concentration" if normalize else "Relative concentration"
-        fig, ax = plt.subplots(figsize=(7, 4.5))
+        fig, ax = plt.subplots(figsize=(4.6, 3.2))
         for label, folder in runs:
             d = read_csv(folder / "concentration_vs_time.csv")
             C = d["C_relative"]
             ax.plot(d["time_s"], C / C.max() if normalize else C, "-", lw=1.5, label=label)
-        ax.set_xlabel("Time since injection (s)")
+        ax.set_xlabel("Time from first analysed frame (s)")
         ax.set_ylabel(r"Normalised concentration $C/C_{max}$ (–)" if normalize
                       else r"Relative concentration $C = 1 - I_m/I_r$ (–)")
-        ax.set_title(f"{what} vs time — comparison")
+        ax.set_title(f"(a) {what} vs time", fontsize=9)
         ax.grid(True)
         ax.legend(fontsize=8)
         fig.tight_layout()
-        fig.savefig(RESULTS_DIR / f"comparison_vs_time{suffix}.png", dpi=200)
+        fig.savefig(RESULTS_DIR / f"comparison_vs_time{suffix}.png", dpi=300)
 
-        fig, axes = plt.subplots(1, len(runs), figsize=(5 * len(runs), 4.5), sharey=True, squeeze=False)
+        fig, axes = plt.subplots(1, len(runs), figsize=(4.2 * len(runs), 3.3), sharey=True, squeeze=False)
         for ax, (label, folder) in zip(axes[0], runs):
             plot_profiles(ax, read_csv(folder / "concentration_vs_position.csv"), normalize)
             ax.set_title(label, fontsize=10)
-        fig.suptitle(f"{what} vs position — comparison")
+        fig.suptitle(f"{what} vs position")
         fig.tight_layout()
-        fig.savefig(RESULTS_DIR / f"comparison_vs_position{suffix}.png", dpi=200)
-    print(f"Saved comparison_vs_time(_normalized).png and comparison_vs_position(_normalized).png "
-          f"in {RESULTS_DIR}")
+        fig.savefig(RESULTS_DIR / f"comparison_vs_position{suffix}.png", dpi=300)
+
+    fig, ax = plt.subplots(figsize=(4.6, 3.2))
+    for label, folder in runs:
+        if (folder / "width_vs_time.csv").exists():
+            d = read_csv(folder / "width_vs_time.csv")
+            plot_width(ax, d["time_s"], d["fwhm_cm"],
+                       json.loads((folder / "diffusion_fit.json").read_text()), label)
+    ax.set_title("(b) Profile width vs time", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(RESULTS_DIR / "comparison_width_vs_time.png", dpi=300)
+    print(f"Saved comparison_vs_time(_normalized).png, comparison_vs_position(_normalized).png "
+          f"and comparison_width_vs_time.png in {RESULTS_DIR}")
     plt.show()
+
+
+def reanalyse_all():
+    """Redo every saved video without clicking. Videos are looked for in ../videos/."""
+    for p in sorted(RESULTS_DIR.glob("*/measurements.json")):
+        m = json.loads(p.read_text())
+        video_path = HERE.parent / "videos" / m["video"]
+        if not video_path.exists():
+            print(f"Skipped {p.parent.name}: {video_path} not found")
+            continue
+        analyse(m, video_path, p.parent, show=False)
+    compare()
 
 
 def choose_regions(cap, video_path, m):
@@ -508,6 +609,8 @@ def choose_regions(cap, video_path, m):
 def main():
     if "--compare" in sys.argv:
         return compare()
+    if "--all" in sys.argv:
+        return reanalyse_all()
     video_path = get_video_path()
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():

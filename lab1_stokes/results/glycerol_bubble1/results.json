@@ -1,0 +1,48 @@
+{
+  "fluid": "glycerol",
+  "data_source": "silvia",
+  "rho_liquid_kg_m3": 1331.9999999999998,
+  "rho_liquid_std_kg_m3": 67.30200591364272,
+  "s_cm_per_px": 0.007360280812427751,
+  "s_err_cm_per_px": 0.0002267880925360491,
+  "fps": 53.56419230060785,
+  "n_points": 7,
+  "fit_range_s": [
+    21.063291128548386,
+    47.505442676129036
+  ],
+  "n_fit_points": 6,
+  "radius_cm_each": [
+    0.06764357519933764,
+    0.07393600079927434
+  ],
+  "radius_cm": 0.07078978799930599,
+  "radius_std_cm": 0.004449416811827071,
+  "radius_err_cm": 0.004955296664062712,
+  "terminal_velocity_cm_s": 0.22848902497426296,
+  "terminal_velocity_se_cm_s": 0.006594447319932215,
+  "terminal_velocity_err_cm_s": 0.009646375970800172,
+  "viscosity_Pa_s": 0.6362754471087702,
+  "viscosity_unc_Pa_s": 0.0903027648631869,
+  "mu_rel_error_budget": {
+    "radius": 0.12570787221090965,
+    "velocity": 0.02886111190975153,
+    "density": 0.050572592360717414,
+    "calibration": 0.03081242391637014
+  },
+  "reynolds": 0.006772125718772587,
+  "reynolds_literature_mu": 0.0030559839146020065,
+  "viscosity_schiller_naumann_Pa_s": 0.633193788391125,
+  "reynolds_schiller_naumann": 0.006805084633785432,
+  "rho_water_normalised_kg_m3": 1262.6271964540126,
+  "mu_rel_random": 0.1289784203518619,
+  "mu_rel_systematic": 0.059219866309249566,
+  "radius_axis": "vertical",
+  "stokes_regime": true,
+  "cylinder_inner_diameter_cm": null,
+  "diameter_ratio_bubble_cylinder": null,
+  "wall_factor_haberman_sayre": null,
+  "viscosity_wall_corrected_Pa_s": null,
+  "_errors": "radius_std / terminal_velocity_se exclude the calibration and are the values used in the propagation; radius_err / terminal_velocity_err include it (for the plots). mu_rel_random = radius and velocity; mu_rel_systematic = calibration and density (shared by all bubbles of the fluid).",
+  "_wall": "viscosity_wall_corrected is mu_Stokes / K (Haberman-Sayre, rigid sphere on the cylinder axis, low Re, lambda <= 0.6). Reported apart; the Stokes value is the result."
+}

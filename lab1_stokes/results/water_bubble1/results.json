@@ -1,0 +1,49 @@
+{
+  "fluid": "water",
+  "data_source": "silvia",
+  "rho_liquid_kg_m3": 1052.8333333333335,
+  "rho_liquid_std_kg_m3": 53.32297360321243,
+  "s_cm_per_px": 0.010267262127526369,
+  "s_err_cm_per_px": 0.0005599542078727686,
+  "fps": 59.974131359214304,
+  "n_points": 11,
+  "fit_range_s": [
+    12.98709677419355,
+    13.513145161290325
+  ],
+  "n_fit_points": 11,
+  "radius_cm_each": [
+    0.1448312567866565,
+    0.16019214765796905,
+    0.16238656063958629
+  ],
+  "radius_cm": 0.1558033216947373,
+  "radius_std_cm": 0.009565224427258656,
+  "radius_err_cm": 0.012794354438085992,
+  "terminal_velocity_cm_s": 19.975807869013696,
+  "terminal_velocity_se_cm_s": 0.2056048571277325,
+  "terminal_velocity_err_cm_s": 1.1086689533494278,
+  "viscosity_Pa_s": 0.027859281378363562,
+  "viscosity_unc_Pa_s": 0.004010931245636105,
+  "mu_rel_error_budget": {
+    "radius": 0.12278588573354851,
+    "velocity": 0.01029269296520743,
+    "density": 0.05070491007944381,
+    "calibration": 0.05453783110996457
+  },
+  "reynolds": 23.523437029533458,
+  "reynolds_literature_mu": 655.3460511919893,
+  "viscosity_schiller_naumann_Pa_s": 0.005653135197889637,
+  "reynolds_schiller_naumann": 115.92612386780269,
+  "rho_water_normalised_kg_m3": 997.9999999999999,
+  "mu_rel_random": 0.12321652999434801,
+  "mu_rel_systematic": 0.07446719363816191,
+  "radius_axis": "vertical",
+  "stokes_regime": false,
+  "cylinder_inner_diameter_cm": null,
+  "diameter_ratio_bubble_cylinder": null,
+  "wall_factor_haberman_sayre": null,
+  "viscosity_wall_corrected_Pa_s": null,
+  "_errors": "radius_std / terminal_velocity_se exclude the calibration and are the values used in the propagation; radius_err / terminal_velocity_err include it (for the plots). mu_rel_random = radius and velocity; mu_rel_systematic = calibration and density (shared by all bubbles of the fluid).",
+  "_wall": "viscosity_wall_corrected is mu_Stokes / K (Haberman-Sayre, rigid sphere on the cylinder axis, low Re, lambda <= 0.6). Reported apart; the Stokes value is the result."
+}
