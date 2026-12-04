@@ -229,3 +229,10 @@ __marimo__/
 # Personal video folders inside the repo (e.g. videos_carmen/, Videos_silvia/)
 [Vv]ideos*/
 .DS_Store
+
+# Local-only files (kept on this computer, not on GitHub)
+/REPORT_CONTEXT.md
+/prompts*.md
+/lab*_prompts.md
+/setup/
+/reports/

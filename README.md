@@ -1,16 +1,14 @@
 # transport-phenomena
 
 Python programs for the UC3M Transport Phenomena laboratories (2026), written with an AI
-coding agent (Claude Code in VS Code). The full prompt history is in [prompts.md](prompts.md).
+coding agent (Claude Code in VS Code).
 
 ## Folder structure
 
 ```
 transport-phenomena/
 ├── README.md              this file: overview and setup
-├── prompts.md             chronological prompt history (submitted with the code)
 ├── requirements.txt       Python packages
-├── setup/                 Guide 1 installation check (setup_check.py)
 ├── lab1_stokes/           Lab 1 - Stokes drag, rising bubbles -> viscosity
 │   ├── README.md          how to use it, method, error bars
 │   ├── stokes_bubble.py   the program
@@ -36,7 +34,6 @@ Instructions for each lab are in its own README:
 - Python 3.14 (`.venv`), with the packages in [requirements.txt](requirements.txt):
   `python -m pip install -r requirements.txt`
 - Tested with NumPy 2.5.4, Matplotlib 3.11.2 and OpenCV 5.0.0 on macOS.
-- `python setup/setup_check.py` prints the package versions and saves a test plot.
 - Run every command from this repository folder (the folder that contains this README).
   Figure windows may open **behind VS Code**: click and press keys in the figure window.
 
